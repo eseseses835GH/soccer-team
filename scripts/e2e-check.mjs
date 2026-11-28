@@ -158,7 +158,7 @@ await page.getByRole('button', { name: /התחלת משחק/ }).click();
 await page.getByRole('button', { name: /התחלה/ }).click();
 await page.getByRole('button', { name: '+ גול' }).nth(1).click();
 await page.getByRole('button', { name: 'דילוג' }).click();
-await page.getByRole('button', { name: 'סיום משחק' }).click();
+await endMatch(page);
 const pitch = await page.locator('.side h2').allInnerTexts();
 assert(pitch[0] !== 'קבוצה 1' || pitch[1] !== 'קבוצה 2', `after a loss the pitch should change: ${pitch}`);
 assert(await page.getByText('טבלת הערב').isVisible(), 'standings shown');
@@ -172,11 +172,11 @@ for (let i = 0; i < 2; i++) {
   await page.getByRole('button', { name: '+ גול' }).first().click();
   await page.locator('.sheet .pick-list button').first().click();
 }
-await page.getByRole('button', { name: 'סיום משחק' }).click();
+await endMatch(page);
 // 7c. A 0–0 decided on penalties (one tap, no shoot-out score): the winner stays, the loser goes to the back of the queue.
 {
   const [first, second] = await page.locator('.side h2').allInnerTexts();
-  await page.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(page);
   const sheet = page.locator('.sheet');
   assert(await sheet.getByRole('heading', { name: 'תיקו. מי ניצחה בפנדלים?' }).isVisible(), 'penalties sheet on a draw');
   assert(await sheet.getByRole('button', { name: 'בלי פנדלים, תיקו' }).isVisible(), 'plain draw still offered');
@@ -319,7 +319,7 @@ const backupFile = await download.path();
   assert((await pg.locator('.borrow').count()) === 0, 'no borrow step before the first match ends');
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   const card = pg.locator('.borrow');
   assert(await card.isVisible(), 'borrow step shown when the short team comes on');
   assert(await pg.evaluate(() => !!(document.querySelector('.borrow').compareDocumentPosition(document.querySelector('.pitch')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'borrow card above the pitch');
@@ -344,7 +344,7 @@ const backupFile = await download.path();
   await pg.reload();
   assert(await pg.getByText(new RegExp(`${otherName} משחק עם קבוצה \\d`)).isVisible(), 'borrow survives reload');
   // The short team wins and stays: the borrower goes back and it borrows again from the new loser.
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   assert(await pg.locator('.borrow').isVisible(), 'short team that stays borrows again');
   const donors = await pg.locator('.borrow-picks .name').allInnerTexts();
   assert(!donors.includes(otherName), 'borrows from the new loser, not the previous one');
@@ -405,7 +405,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   assert((await pg.getByRole('dialog').locator('h2').innerText()) === 'מי הבקיע לאדומים?', 'scorer sheet with a bib name');
   await pg.getByRole('button', { name: 'דילוג' }).click();
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   assert(/^משלימים את הירוקים מהכחולים$/.test(await pg.locator('.borrow h3').innerText()), 'borrow title with bib names');
   await pg.context().close();
 }
@@ -425,7 +425,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'התחלה' }).click();
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   await pg.locator('.borrow').getByRole('button', { name: 'דילוג' }).click();
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
   // Two late arrivals together (v38): one fills the short team, the other waits (too few for a team).
@@ -468,7 +468,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'התחלה' }).click();
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   const end = await stored();
   assert(end.match.history.length === 2, 'second match recorded');
   assert(end.match.history[0].sides.flat().includes(goneId), 'the first match still has him');
@@ -538,7 +538,7 @@ const backupFile = await download.path();
   const waiting = await arrive('מישהו הגיע?', /^מחכה בצד$/, 'מחכה בצד');
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   const s2 = await stored();
   assert(s2.match.history[0].sides[1].includes(joinedId), 'the match record has him');
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
@@ -876,7 +876,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await sheet.getByRole('button', { name: 'אישור' }).tap();
   assert((await chip.innerText()).includes('בלי הגבלת זמן'), 'no-timer chip');
   assert(/^0:\d\d$/.test(await tp.locator('.clock').innerText()), `no timer counts up: ${await tp.locator('.clock').innerText()}`);
-  await tp.getByRole('button', { name: 'סיום משחק' }).tap();
+  await endMatch(tp);
   // A 0–0 now asks about penalties first (v5): pick a winner.
   if (await tp.locator('.pens-team').count()) await tp.locator('.pens-team').first().tap();
   else if (await sheet.isVisible()) await sheet.getByRole('button', { name: /יוצא(ים|ת)$/ }).first().tap();
@@ -1079,7 +1079,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await qp.getByRole('button', { name: /התחלת משחק/ }).tap();
   await qp.getByRole('button', { name: '+ גול' }).first().tap();
   await qp.getByRole('button', { name: 'דילוג' }).tap();
-  await qp.getByRole('button', { name: 'סיום משחק' }).tap();
+  await endMatch(qp);
   // Someone is unticked at home instead of "עזב באמצע": the teams screen offers a re-split, which asks first.
   // (Ticking someone new during an evening opens "in now or wait" instead — checked in step 17.)
   await qp.goto(base + '#home');
@@ -1114,7 +1114,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await ev.getByRole('button', { name: 'עושים כוחות' }).click();
   await ev.waitForSelector('.team');
   await ev.getByRole('button', { name: /התחלת משחק/ }).click();
-  await ev.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(ev);
   if (await ev.locator('.pens-team').count()) await ev.locator('.pens-team').first().click();
   await ev.goto(base + '#home');
   await ev.locator('ul.attend li').first().locator('label').click();
@@ -1151,7 +1151,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const r = (await stored()).result;
   assert([...r.playerIds, ...r.subIds].includes(g.id), 'guest: in tonight’s teams');
   await gp.getByRole('button', { name: /התחלת משחק/ }).click();
-  await gp.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(gp);
   if (await gp.locator('.pens-team').count()) await gp.locator('.pens-team').first().click();
   await gp.getByRole('button', { name: 'סיום הערב' }).click();
   await gp.locator('.sheet').getByRole('button', { name: 'סיום הערב' }).click();
@@ -1273,7 +1273,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
     await sp.getByRole('button', { name: /^התחלה$/ }).click();
     await sp.getByRole('button', { name: '+ גול' }).first().click();
     await sp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
-    await sp.getByRole('button', { name: 'סיום משחק' }).click();
+    await endMatch(sp);
   };
   const suggestion = () => sp.locator('.notice', { hasText: 'לעשות שאפל?' });
   await sp.goto(base);
@@ -1292,7 +1292,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await win();
   const text = await suggestion().innerText().catch(() => '');
   assert(/ניצח(ו|ה) 2 ברצף\. לעשות שאפל\?/.test(text), `shuffle: streak suggestion "${text}"`);
-  assert(await sp.getByRole('button', { name: 'סיום משחק' }).isVisible(), 'shuffle: carrying on is still the main action');
+  assert(await sp.getByRole('button', { name: 'התחלה' }).isVisible(), 'shuffle: carrying on is still the main action');
   await suggestion().getByRole('button', { name: 'לא עכשיו' }).click();
   assert(!(await suggestion().count()), 'shuffle: dismiss did not hide the suggestion');
   await sp.reload();
@@ -1500,7 +1500,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const n = lives.length;
   await pg.waitForTimeout(1500);
   assert(lives.length === n, 'org: a ticking clock is not republished');
-  await pg.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(pg);
   await pg.getByRole('button', { name: 'סיום הערב' }).click();
   await pg.locator('.sheet').getByRole('button', { name: 'סיום הערב' }).click();
   await pg.waitForTimeout(1600);
@@ -2267,7 +2267,7 @@ if (SB_URL) {
   await gp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
   const before = await keepers();
   const lastShift = (await stored()).match.gkShift ?? [];
-  await gp.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(gp);
   const ask = gp.locator('.notice', { hasText: 'להחליף שוערים?' });
   await ask.waitFor({ timeout: 3000 }).catch(() => errors.push('gk shift: not offered after the match'));
   assert((await keepers())[0] === before[0], 'gk shift: nothing changes before answering');
@@ -2281,7 +2281,7 @@ if (SB_URL) {
   await gp.getByRole('button', { name: /התחלה/ }).click();
   await gp.getByRole('button', { name: '+ גול' }).first().click();
   await gp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
-  await gp.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(gp);
   const sh2 = JSON.stringify((await stored()).match.gkShift);
   await gp.locator('.notice', { hasText: 'להחליף שוערים?' }).getByRole('button', { name: 'לא' }).click();
   assert(JSON.stringify((await stored()).match.gkShift) === sh2, 'gk shift: "לא" changes nothing');
@@ -2504,7 +2504,7 @@ if (SB_URL) {
   await np.getByRole('button', { name: /התחלה/ }).click();
   await np.getByRole('button', { name: '+ גול' }).first().click();
   await np.locator('.sheet .pick-list button').first().click();
-  await np.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(np);
   await np.getByRole('button', { name: 'סיום הערב' }).click();
   await np.getByRole('dialog').getByRole('button', { name: 'סיום הערב' }).click();
   await waitFor(() => db.ended.length === 1, 'end_evening not called');
@@ -2614,7 +2614,7 @@ if (SB_URL) {
     await hp.getByRole('button', { name: /^התחלה$/ }).click();
     await hp.getByRole('button', { name: '+ גול' }).first().click();
     await hp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
-    await hp.getByRole('button', { name: 'סיום משחק' }).click();
+    await endMatch(hp);
   }
   await waitFor(() => db.sets.length > 0 && db.runner === ME && db.data?.match?.played?.length === 2, 'the matches were not published');
   const old = db.data;
@@ -2668,7 +2668,7 @@ if (SB_URL) {
   await rp.getByRole('button', { name: /התחלה/ }).click();
   await rp.getByRole('button', { name: '+ גול' }).first().click();
   await rp.locator('.sheet .pick-list button').first().click();
-  await rp.getByRole('button', { name: 'סיום משחק' }).click();
+  await endMatch(rp);
   await rp.getByRole('button', { name: 'סיום הערב' }).click();
   await rp.getByRole('dialog').getByRole('button', { name: 'סיום הערב' }).click();
   await waitFor(() => db.ended.length === 1, 'end_evening not called');
@@ -3209,3 +3209,10 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('ok');
+
+/** "סיום משחק" shows only once the match started: start the clock first when it hasn't. */
+async function endMatch(page) {
+  const end = page.getByRole('button', { name: 'סיום משחק' });
+  if (!(await end.isVisible())) await page.getByRole('button', { name: 'התחלה' }).click();
+  await end.click();
+}

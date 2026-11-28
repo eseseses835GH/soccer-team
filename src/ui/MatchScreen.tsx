@@ -41,6 +41,7 @@ import { defaultMatchMs, engineOptions, noGKIds, teamLook, verb } from '../state
 import { useStore } from '../state/store';
 import { useUi } from './App';
 import { BorrowCard } from './BorrowCard';
+import { inProgress } from '../state/leave';
 import { Sheet, Stepper, Toggle } from './components';
 import { GoalBurst } from './GoalBurst';
 import { EveningSheet } from './EveningSheet';
@@ -505,9 +506,12 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
       )}
 
       <div className="dock">
-        <button type="button" className="btn btn-hero btn-block" onClick={end}>
-          סיום משחק
-        </button>
+        {/* Only once the match started (the clock ran or a goal): nothing to end before that. */}
+        {inProgress(m) && (
+          <button type="button" className="btn btn-hero btn-block" onClick={end}>
+            סיום משחק
+          </button>
+        )}
         {nextUp !== undefined && (
           <p className="hint center">
             {verb(teamLook(state.settings, nextUp), 'הבאים', 'הבאה')}: {teamLook(state.settings, nextUp).the}

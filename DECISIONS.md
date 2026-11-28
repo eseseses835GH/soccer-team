@@ -1049,3 +1049,6 @@ The user at the pitch: usually "משלימים 2 מהמפסידה ומעכשיו
 *User: in "הקלפים" many tapped their own card trying to edit it and couldn't; "החולצה" was unclear.*
 - My own card (players' phones: the claimed player; organizer phones: his own roster player, `useMyOrgPlayer`) is first in the grid with a small ✎ badge (label "הקלף שלי"). Tapping it opens the big card as before plus one primary "עריכת הקלף" → the card maker (photo + design). Others' cards: unchanged (organizers still edit others' photos from the player's sheet).
 - "החולצה" → "עיצוב הקלף" (link and sheet title); "שמירת החולצה" → "שמירה".
+
+## "סיום משחק" only after the start (v38)
+- User: "how can you end a match if the time didn't start?" The button shows once the match started (`inProgress`: the clock ran or a goal). Before that the match screen has only "התחלה".
