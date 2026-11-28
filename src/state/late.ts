@@ -1,7 +1,7 @@
 /**
  * "הגיע מאוחר" / "מישהו הגיע?": one or several arrive in the middle of the evening. Nobody is
  * reshuffled. `lateArrive` (v38) places them all at once: short teams first, then a new team
- * waiting outside once there are enough; or they all wait on the side. `lateJoin` is the
+ * waiting outside once there are enough, otherwise subs. `lateJoin` is the
  * one-player step underneath (and the explicit-team version some callers still use).
  */
 import { MAX_TEAMS, createRng, shuffle, suggestSwaps, type SwapSuggestion } from '../engine';
@@ -125,26 +125,24 @@ export interface LateArrival extends LateJoin {
 }
 
 /**
- * "מי הגיע?" with one or several at once (v38). No question per player:
- * - `wait` ("מחכים בצד"): all become subs, nothing else changes.
- * - `in` ("נכנסים"): in order, each fills the smallest short team (one on the pitch mid-match too,
- *   with the keeper rules of `lateJoin`). Once every team is full, the rest join the subs, and
- *   when they reach the short-team threshold (`max(2, size − 2)`) they become a new team at the
- *   back of the queue ("ממתינים בחוץ"); fewer wait as subs and the next arrivals join them.
- *   A full team never grows, and no team on the pitch takes anyone beyond its size.
+ * "מי הגיע?" → "נכנסים", one or several at once (v38); no question per player, no "wait" choice
+ * (removed in v38: to keep someone out, swap on the teams screen). In order, each fills the
+ * smallest short team (one on the pitch mid-match too, with the keeper rules of `lateJoin`). Once
+ * every team is full, the rest join the subs, and when they reach the short-team threshold
+ * (`max(2, size − 2)`) they become a new team at the back of the queue ("ממתינים בחוץ"); fewer
+ * wait as subs and the next arrivals join them. A full team never grows, and no team on the pitch
+ * takes anyone beyond its size.
  */
 export function lateArrive(
   r: GameResult,
   m: MatchState | null,
   ids: string[],
-  how: 'in' | 'wait',
   ctx: Pick<LeaveCtx, 'rotate' | 'every' | 'noGK'>,
   seed: number,
 ): LateArrival {
   const fresh = ids.filter((id, i) => ids.indexOf(id) === i && !r.playerIds.includes(id) && !r.subIds.includes(id));
   const none: LateArrival = { result: r, match: m, outcome: 'bench', team: null, placed: [], newTeams: [], waiting: [] };
   if (!fresh.length) return none;
-  if (how === 'wait') return { ...none, result: { ...r, subIds: [...r.subIds, ...fresh] }, waiting: fresh };
 
   const shortBefore = shortTeam(r) >= 0;
   let result = r;

@@ -15,7 +15,7 @@ export interface Goal {
 /**
  * Players from the losing team who play the current match for a short team.
  * They are not moved in the split: when the match ends they go back to their
- * own team. `ids` empty = the step was skipped (decided at the pitch).
+ * own team. Never empty (the skip was removed in v38; old saved skips load as null).
  */
 export interface Borrow {
   team: number;
@@ -289,7 +289,7 @@ export function borrowNeed(m: MatchState, sizes: number[], teamSize: number): Bo
   return null;
 }
 
-/** Record who was borrowed for the current match (`ids` empty = skipped), or clear it with null. */
+/** Record who was borrowed for the current match, or clear it with null. */
 export function setBorrow(m: MatchState, borrow: Borrow | null): MatchState {
   return { ...m, borrow: borrow ? { ...borrow, ids: [...borrow.ids] } : null };
 }
@@ -513,13 +513,14 @@ function sanitizeLength(raw: unknown, matchNo: number): { length?: MatchLength }
   return typeof l.ms === 'number' && Number.isFinite(l.ms) && l.ms > 0 ? { length: { at: matchNo, ms: clampLength(l.ms) } } : {};
 }
 
-/** Older saved states have no `borrow`; anything malformed is dropped (the step just shows again). */
+/** Older saved states have no `borrow`; anything malformed, or an old skip (no ids), is dropped (the step just shows again). */
 function sanitizeBorrow(raw: unknown, numTeams: number, onPitch: unknown[]): Borrow | null {
   if (!raw || typeof raw !== 'object') return null;
   const b = raw as Partial<Borrow>;
   const inRange = (t: unknown) => Number.isInteger(t) && (t as number) >= 0 && (t as number) < numTeams;
   if (!inRange(b.team) || !inRange(b.from) || b.team === b.from || !onPitch.includes(b.team) || !Array.isArray(b.ids)) return null;
-  return { team: b.team!, from: b.from!, ids: [...new Set(b.ids.filter((id): id is string => typeof id === 'string'))] };
+  const ids = [...new Set(b.ids.filter((id): id is string => typeof id === 'string'))];
+  return ids.length ? { team: b.team!, from: b.from!, ids } : null;
 }
 
 // ---------- penalties ----------

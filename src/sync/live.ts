@@ -48,8 +48,6 @@ export interface LiveMatch {
   extra: boolean;
   /** Players borrowed from the losing team for this match: `ids` play for `team`. */
   borrow: { team: number; from: number; ids: string[] } | null;
-  /** v12: the borrow step was skipped for this match (decided, nobody borrowed). */
-  borrowSkip?: { team: number; from: number };
   /** Consecutive wins of each team in its current stay on the pitch. */
   streak: number[];
   /** v12: match number at which each team (last) came onto the pitch. */
@@ -201,7 +199,6 @@ export function liveFromState({ result: r, match: m, players, settings, now }: L
       },
       extra: inDrawExtraTime(m),
       borrow: m.borrow && m.borrow.ids.length ? { team: m.borrow.team, from: m.borrow.from, ids: [...m.borrow.ids] } : null,
-      ...(m.borrow && !m.borrow.ids.length ? { borrowSkip: { team: m.borrow.team, from: m.borrow.from } } : {}),
       streak: [...m.streak],
       pitchSince: [...m.pitchSince],
       conceded: [...m.conceded],
@@ -287,7 +284,6 @@ export function sanitizeLive(raw: unknown): LiveData | null {
     const c = rec(m.clock) ?? {};
     const sc = ints(m.score, 1000);
     const b = rec(m.borrow);
-    const skip = borrowIn(rec(m.borrowSkip), k);
     const dis = rec(m.dismissed);
     out.match = {
       n: int(m.n, 1, 10000) ?? 1,
@@ -303,7 +299,6 @@ export function sanitizeLive(raw: unknown): LiveData | null {
       },
       extra: m.extra === true,
       borrow: borrowIn(b, k),
-      ...(skip ? { borrowSkip: { team: skip.team, from: skip.from } } : {}),
       streak: ints(m.streak, 10000),
       ...(Array.isArray(m.pitchSince) ? { pitchSince: ints(m.pitchSince, 10000) } : {}),
       ...(Array.isArray(m.conceded) ? { conceded: ints(m.conceded, 100000) } : {}),

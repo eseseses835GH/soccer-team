@@ -224,12 +224,12 @@ describe('late arrivals, several at once (v38)', () => {
   });
 
   it('1 arrives at 5/5: a sub; 2 more: a new team of 3 with him', () => {
-    const one = lateArrive(full(), null, ['x'], 'in', ctx, 1);
+    const one = lateArrive(full(), null, ['x'], ctx, 1);
     expect(one.outcome).toBe('bench');
     expect(one.waiting).toEqual(['x']);
     expect(sizes(one.result)).toEqual([5, 5]);
     expect(one.result.subIds).toEqual(['x']);
-    const two = lateArrive(one.result, null, ['y', 'z'], 'in', ctx, 1);
+    const two = lateArrive(one.result, null, ['y', 'z'], ctx, 1);
     expect(two.outcome).toBe('newTeam');
     expect(two.newTeams).toEqual([2]);
     expect(two.waiting).toEqual([]);
@@ -239,7 +239,7 @@ describe('late arrivals, several at once (v38)', () => {
 
   it('fills a short team first, then the rest wait (or form a team)', () => {
     const r = result([['a', 'b', 'c', 'd'], ['e', 'f', 'g', 'h'], ['i', 'j', 'k']], 4);
-    const j = lateArrive(r, null, ['x', 'y'], 'in', ctx, 1);
+    const j = lateArrive(r, null, ['x', 'y'], ctx, 1);
     expect(j.placed).toEqual([{ id: 'x', team: 2 }]);
     expect(j.outcome).toBe('filled');
     expect(sizes(j.result)).toEqual([4, 4, 4]);
@@ -249,28 +249,21 @@ describe('late arrivals, several at once (v38)', () => {
 
   it('mid-match: full teams on the pitch take nobody; a short one on the pitch is filled', () => {
     const m = startClock(startSession(2), 0);
-    const a = lateArrive(full(), m, ['x'], 'in', ctx, 1);
+    const a = lateArrive(full(), m, ['x'], ctx, 1);
     expect(sizes(a.result)).toEqual([5, 5]);
     expect(a.match).toBe(m);
     const r = result([['a', 'b', 'c', 'd', 'e'], ['f', 'g', 'h', 'i']], 5);
-    const b = lateArrive(r, m, ['x', 'y'], 'in', ctx, 1);
+    const b = lateArrive(r, m, ['x', 'y'], ctx, 1);
     expect(b.placed).toEqual([{ id: 'x', team: 1 }]);
     expect(sizes(b.result)).toEqual([5, 5]);
     expect(b.result.subIds).toEqual(['y']);
     expect(b.match!.onPitch).toEqual([0, 1]);
   });
 
-  it('"מחכים בצד": all on the bench, never a team', () => {
-    const j = lateArrive(full(), null, ['x', 'y', 'z'], 'wait', ctx, 1);
-    expect(j.outcome).toBe('bench');
-    expect(sizes(j.result)).toEqual([5, 5]);
-    expect(j.result.subIds).toEqual(['x', 'y', 'z']);
-  });
-
   it('a new player is added to the roster; someone already here is ignored', () => {
     const r = full();
     const s0: AppState = { ...INITIAL_STATE, players: roster, teamSize: 5, presentIds: [...r.playerIds], result: r };
-    const s = reducer(s0, { type: 'lateArrive', players: [p('new')], ids: ['new', 'a'], wait: true, seed: 1, now: 5 });
+    const s = reducer(s0, { type: 'lateArrive', players: [p('new')], ids: ['new', 'a'], seed: 1, now: 5 });
     expect(s.players.some((x) => x.id === 'new')).toBe(true);
     expect(s.result!.subIds).toEqual(['new']);
     expect(reducer(s0, { type: 'lateArrive', ids: ['a'], seed: 1, now: 5 })).toBe(s0);

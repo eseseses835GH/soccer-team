@@ -12,7 +12,7 @@ const names = (list: string[]) => (list.length <= 1 ? list.join('') : `${list.sl
  * A short team on the pitch completes itself from the team that just lost.
  * Suggests the borrower(s) that make the next match as even as possible; tap to
  * choose others. They move to the short team for good ("עוברים אליהם", the
- * usual way), play only this match, or the step is skipped.
+ * usual way) or play only this match. No skip (removed v38): the card stays until one is chosen.
  */
 export function BorrowCard({ m, r, set }: { m: MatchState; r: GameResult; set: (next: MatchState) => void }) {
   const { state, dispatch } = useStore();
@@ -57,9 +57,8 @@ export function BorrowCard({ m, r, set }: { m: MatchState; r: GameResult; set: (
   const fromLook = teamLook(state.settings, need.from);
   const name = (id: string) => byId.get(id)?.name ?? '';
 
-  // Already decided for this match: a compact line (or nothing if skipped).
-  if (m.borrow && m.borrow.team === need.team) {
-    if (!m.borrow.ids.length) return null;
+  // Already decided for this match: a compact line.
+  if (m.borrow && m.borrow.team === need.team && m.borrow.ids.length) {
     const many = m.borrow.ids.length > 1;
     return (
       <p className="borrow-done" style={{ '--team': shortLook.color } as React.CSSProperties}>
@@ -127,19 +126,14 @@ export function BorrowCard({ m, r, set }: { m: MatchState; r: GameResult; set: (
       <button type="button" className="btn btn-primary btn-block" disabled={!complete} onClick={moveForGood}>
         {need.need > 1 ? 'עוברים' : 'עובר'} אליהם
       </button>
-      <div className="row-2">
-        <button
-          type="button"
-          className="btn btn-small btn-quiet"
-          disabled={!complete}
-          onClick={() => set(setBorrow(m, { team: need.team, from: need.from, ids: chosen }))}
-        >
-          רק למשחק הזה
-        </button>
-        <button type="button" className="btn btn-small btn-quiet" onClick={() => set(setBorrow(m, { team: need.team, from: need.from, ids: [] }))}>
-          דילוג
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn btn-small btn-quiet btn-block"
+        disabled={!complete}
+        onClick={() => set(setBorrow(m, { team: need.team, from: need.from, ids: chosen }))}
+      >
+        רק למשחק הזה
+      </button>
     </section>
   );
 }
