@@ -59,7 +59,6 @@ function evening(): MatchState {
   m = addDrawExtraTime(m, 3, dflt);
   m = pauseClock(m, T0 + 18 * MIN); // so the record's ms is exact
   m = end(m, (x) => endOnPenalties(x, 2, T0 + 18 * MIN, [3, 4]));
-  m = setBorrow(m, { team: 1, from: 0, ids: [] }); // skipped
   m = dismissDominance(m, 2);
   m = setMatchLength(startClock(m, T0 + 19 * MIN), 9 * MIN);
   m = addGoal(m, 2, T0 + 20 * MIN, 'c1');
@@ -84,7 +83,7 @@ describe('liveToState: round trip state → live → state', () => {
     expect(b.pitchSince).toEqual(m.pitchSince);
     expect(b.conceded).toEqual(m.conceded);
     expect(b.dismissed).toEqual(m.dismissed);
-    expect(b.borrow).toEqual(m.borrow); // skipped borrow survives
+    expect(b.borrow).toEqual(m.borrow);
     expect(matchLength(b, dflt)).toBe(9 * MIN);
     expect(inDrawExtraTime(b)).toBe(inDrawExtraTime(m));
   });

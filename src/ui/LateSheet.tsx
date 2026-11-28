@@ -21,7 +21,8 @@ const names = (list: string[]) => (list.length <= 1 ? list.join('') : `${list.sl
 /**
  * "הגיע מאוחר" / "מישהו הגיע?" / ticking someone at home once teams exist (v38): tap everyone who
  * arrived → "נכנסים": short teams first, then a new team waiting outside once there are enough
- * (`lateArrive`), or the quiet "מחכים בצד" → if they completed the teams, an optional swap or two.
+ * (`lateArrive`), otherwise subs → if they completed the teams, an optional swap or two. No "wait"
+ * button (removed v38): to keep someone out, swap on the teams screen.
  * `mode: 'runner'` (a player running the match, no ratings on his phone): the roster by name, the
  * bench (a tap brings a sub in), a new guest added on the server, no swap suggestions (v15, v23).
  */
@@ -97,13 +98,13 @@ export function LateSheet({ onClose, arrived, mode }: { onClose: () => void; arr
     return parts.join(' · ');
   };
 
-  const go = (wait: boolean) => {
+  const go = () => {
     if (!n) return;
     const seed = randomSeed();
     const fresh = added.filter((p) => picked.includes(p.id));
     const ctx = leaveCtx({ ...state, players: [...state.players, ...fresh] });
-    const j = lateArrive(r, m, picked, wait ? 'wait' : 'in', ctx, seed);
-    dispatch({ type: 'lateArrive', ...(fresh.length ? { players: fresh } : {}), ids: picked, wait, seed, now: Date.now() });
+    const j = lateArrive(r, m, picked, ctx, seed);
+    dispatch({ type: 'lateArrive', ...(fresh.length ? { players: fresh } : {}), ids: picked, seed, now: Date.now() });
     notify(summary(j));
     const s = mode === 'runner' ? null : suggestAfterLate(j, ctx);
     if (s) return setSuggest({ s, names: j.result.playerIds });
@@ -121,11 +122,8 @@ export function LateSheet({ onClose, arrived, mode }: { onClose: () => void; arr
     <Sheet title="מי הגיע?" onClose={onClose}>
       {list.length > 0 && <div className="leave-chips late-picks">{list.map((p) => chip(p, picked.includes(p.id), () => toggle(p.id)))}</div>}
       <div className="late-go">
-        <button type="button" className="btn btn-primary btn-block" disabled={!n} onClick={() => go(false)}>
+        <button type="button" className="btn btn-primary btn-block" disabled={!n} onClick={go}>
           {n > 1 ? `נכנסים (${n})` : 'נכנס'}
-        </button>
-        <button type="button" className="text-btn quiet" disabled={!n} onClick={() => go(true)}>
-          {n > 1 ? 'מחכים בצד' : 'מחכה בצד'}
         </button>
       </div>
       {mode === 'runner' && bench.length > 0 && (

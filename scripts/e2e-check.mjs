@@ -426,7 +426,6 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
   await pg.getByRole('button', { name: 'סיום משחק' }).click();
-  await pg.locator('.borrow').getByRole('button', { name: 'דילוג' }).click();
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
   // Two late arrivals together (v38): one fills the short team, the other waits (too few for a team).
   await pg.getByRole('button', { name: /הגיע מאוחר/ }).click();
@@ -492,9 +491,10 @@ const backupFile = await download.path();
   console.log(`left early: ${gone}, then ${gone2}`);
 }
 
-// 11c. Late arrival (v8, v38): 6 players at 4-a-side play 3×3. Before kickoff "מחכה בצד" keeps 3×3;
-// mid-match "נכנס" fills a short team on the pitch (4×3); mid-match "מחכה בצד" → bench,
-// then swapped in after the match the usual way (tap the sub, then a player).
+// 11c. Late arrival (v8, v38): 6 players at 4-a-side play 3×3. Before kickoff "נכנס" fills a short
+// team (3×4); mid-match "נכנס" fills the other one on the pitch (4×4, keepers stay); one more mid-match
+// "נכנס" with everyone full → bench, then swapped in after the match the usual way (tap the sub, then
+// a player). No "מחכה בצד" button (removed v38).
 {
   const pg = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   pg.on('pageerror', (e) => errors.push(e.message));
@@ -507,6 +507,7 @@ const backupFile = await download.path();
     assert(!(await sheet.locator('.late-team').count()), 'late: no team chips (v38)');
     const name = (await sheet.locator('.late-picks .member').first().innerText()).trim();
     await sheet.locator('.late-picks .member').first().click();
+    assert(!(await sheet.getByRole('button', { name: /בצד/ }).count()), 'late: no "מחכה בצד" button');
     await sheet.getByRole('button', { name: choice }).click();
     const said = await pg.locator('.toast').innerText();
     assert(said === `${name} ${toast}`, `late: toast ${said}`);
@@ -521,33 +522,34 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'עושים כוחות' }).click();
   await pg.waitForSelector('.team');
   assert(JSON.stringify(await sizes()) === '[3,3]', `3×3 at 4-a-side: ${await sizes()}`);
-  await arrive(/הגיע מאוחר/, /^מחכה בצד$/, 'מחכה בצד');
-  assert(JSON.stringify(await sizes()) === '[3,3]', `wait keeps 3×3: ${await sizes()}`);
-  assert((await pg.locator('.bench .member').count()) === 1, 'he waits on the bench');
-  assert(await pg.getByText('להכנסה: נוגעים במחליף ואז בשחקן שיוצא').isVisible(), 'bench hint');
+  await arrive(/הגיע מאוחר/, /^נכנס$/, 'נכנס לקבוצה 2');
+  assert(JSON.stringify(await sizes()) === '[3,4]', `before kickoff: fills a short team: ${await sizes()}`);
+  assert((await pg.locator('.bench .member').count()) === 0, 'before kickoff: nobody on the bench');
   assert((await pg.getByText('הנוכחות או גודל הקבוצה השתנו').count()) === 0, 'late: not flagged as changed');
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
   await pg.getByRole('button', { name: 'התחלה' }).click();
   const keeperBefore = await pg.locator('.keeper').allInnerTexts();
-  const joined = await arrive('מישהו הגיע?', /^נכנס$/, 'נכנס לקבוצה 2');
+  const joined = await arrive('מישהו הגיע?', /^נכנס$/, 'נכנס לקבוצה 1');
   const s1 = await stored();
   const joinedId = s1.players.find((p) => p.name === joined).id;
-  assert(s1.result.assignment[s1.result.playerIds.indexOf(joinedId)] === 1, 'mid-match: joined the suggested team on the pitch');
+  assert(s1.result.assignment[s1.result.playerIds.indexOf(joinedId)] === 0, 'mid-match: joined the short team on the pitch');
   assert(s1.match.clock.running, 'the clock keeps running');
   assert(JSON.stringify(await pg.locator('.keeper').allInnerTexts()) === JSON.stringify(keeperBefore), 'the keepers in goal stay');
-  const waiting = await arrive('מישהו הגיע?', /^מחכה בצד$/, 'מחכה בצד');
+  assert(!(await pg.getByRole('dialog').count()), 'mid-match: no swap offered for the teams on the pitch');
+  const waiting = await arrive('מישהו הגיע?', /^נכנס$/, 'מחכה בצד');
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
   await pg.getByRole('button', { name: 'סיום משחק' }).click();
   const s2 = await stored();
-  assert(s2.match.history[0].sides[1].includes(joinedId), 'the match record has him');
+  assert(s2.match.history[0].sides[0].includes(joinedId), 'the match record has him');
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
-  assert(JSON.stringify(await sizes()) === '[3,4]', `after the match: ${await sizes()}`);
-  assert((await pg.locator('.bench .member').count()) === 2, 'two wait on the bench');
+  assert(JSON.stringify(await sizes()) === '[4,4]', `after the match: ${await sizes()}`);
+  assert((await pg.locator('.bench .member').count()) === 1, 'all full: the last one waits on the bench');
+  assert(await pg.getByText('להכנסה: נוגעים במחליף ואז בשחקן שיוצא').isVisible(), 'bench hint');
   await pg.locator('.bench .member', { hasText: waiting }).click();
   await pg.locator('.team').first().locator('.member').first().click();
   assert((await pg.locator('.team .name').allInnerTexts()).includes(waiting), 'the waiting sub is swapped in');
-  assert(JSON.stringify(await sizes()) === '[3,4]', `swap keeps sizes: ${await sizes()}`);
+  assert(JSON.stringify(await sizes()) === '[4,4]', `swap keeps sizes: ${await sizes()}`);
   await pg.context().close();
 }
 
@@ -581,8 +583,9 @@ const backupFile = await download.path();
   await pg.context().close();
 }
 
-// 11d. Bench add and leave cases (v15): a sub joins a team on request (3×3 → 4×3); a sub who leaves
-// is just removed; someone on the pitch leaves mid-match → the sub comes in now.
+// 11d. Bench add and leave cases (v15): 3×3 at 3-a-side, so a late "נכנס" is a sub (all full, v38);
+// a sub joins a team on request (3×3 → 4×3); a sub who leaves is just removed; someone on the pitch
+// leaves mid-match → the sub comes in now.
 {
   const pg = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   pg.on('pageerror', (e) => errors.push(e.message));
@@ -593,7 +596,9 @@ const backupFile = await download.path();
     const sheet = pg.getByRole('dialog');
     const name = (await sheet.locator('.late-picks .member').first().innerText()).trim();
     await sheet.locator('.late-picks .member').first().click();
-    await sheet.getByRole('button', { name: /^מחכה בצד$/ }).click();
+    await sheet.getByRole('button', { name: /^נכנס$/ }).click();
+    const said = await pg.locator('.toast').innerText();
+    assert(said === `${name} מחכה בצד`, `bench: teams full, he waits: ${said}`);
     await pg.waitForSelector('.toast.show', { state: 'detached', timeout: 8000 }).catch(() => {});
     return name;
   };
@@ -601,7 +606,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await pg.getByRole('button', { name: 'ניקוי' }).click();
   for (let i = 0; i < 6; i++) await pg.locator('.attend label').nth(i).click();
-  await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '4' }).click();
+  await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '3' }).click();
   await pg.getByRole('button', { name: 'עושים כוחות' }).click();
   await pg.waitForSelector('.team');
   const first = await wait(/הגיע מאוחר/);
@@ -1101,8 +1106,8 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await qc.close();
 }
 
-// 17. During an evening: ticking someone at home asks "in now or wait" (no reshuffle), and a re-roll asks
-// first.
+// 17. During an evening: ticking someone at home opens "מי הגיע?" with him picked; "נכנס" places him
+// (no reshuffle), and a re-roll asks first.
 {
   const ev = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   ev.on('pageerror', (e) => errors.push(e.message));
@@ -1119,10 +1124,12 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await ev.goto(base + '#home');
   await ev.locator('ul.attend li').first().locator('label').click();
   assert(await ev.getByRole('dialog', { name: 'מי הגיע?' }).locator('.member.sel', { hasText: who }).isVisible(), 'evening: ticking someone at home opens the late sheet with him picked');
-  await ev.getByRole('button', { name: 'מחכה בצד' }).click();
+  await ev.getByRole('dialog', { name: 'מי הגיע?' }).getByRole('button', { name: 'נכנס', exact: true }).click();
+  const filled = ev.getByRole('dialog', { name: 'הקבוצות התמלאו' });
+  if (await filled.count()) await filled.getByRole('button', { name: 'להשאיר ככה' }).click();
   await ev.goto(base + '#teams');
   assert((await ev.locator('.stale, .notice', { hasText: 'השתנ' }).count()) === 0, 'evening: no re-split banner after a late tick');
-  assert(await ev.locator('.subs, .bench').getByText(who).first().isVisible(), 'evening: he waits on the bench');
+  assert(await ev.locator('.team, .bench').getByText(who, { exact: true }).first().isVisible(), 'evening: he is on the teams screen (a team or the bench)');
   await ev.getByRole('button', { name: /הגרלה מחדש/ }).click();
   assert(await ev.getByRole('dialog', { name: 'להגריל מחדש?' }).isVisible(), 'evening: re-roll asks first');
   await ev.getByRole('dialog').getByRole('button', { name: 'ביטול' }).click();
@@ -1418,8 +1425,8 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(await lp.getByRole('dialog', { name: 'התחברות' }).getByText('כדי להוסיף עוד שחקנים').isVisible(), 'gate: a new late arrival past the limit asks to log in');
   await loginInSheet(lp);
   assert(await lp.getByRole('dialog', { name: 'מי הגיע?' }).locator('.member.sel', { hasText: 'אורח' }).isVisible(), 'gate: after logging in, he is picked');
-  await lp.getByRole('button', { name: 'מחכה בצד' }).click();
-  assert((await lp.locator('.bench .member', { hasText: 'אורח' }).count()) === 1, 'gate: the late arrival waits on the side');
+  await lp.getByRole('button', { name: 'נכנס', exact: true }).click();
+  assert((await lp.locator('.bench .member', { hasText: 'אורח' }).count()) === 1, 'gate: 3×3 full at 3-a-side, the late arrival waits on the side');
   await lctx.close();
 }
 

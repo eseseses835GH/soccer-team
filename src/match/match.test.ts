@@ -132,8 +132,7 @@ describe('match night', () => {
     expect(m.onPitch).toEqual([1, 2]);
     expect(m.queue).toEqual([0]);
     expect(borrowNeed(m, sizes, 5)).toEqual({ team: 2, from: 0, opponent: 1, need: 1 });
-    // Skipping is recorded as an empty list and isn't kept in history.
-    m = setBorrow(m, { team: 2, from: 0, ids: [] });
+    // Nobody borrowed this time (the step left open): nothing kept in history.
     m = win(m, 1);
     expect(m.history[2].borrow).toBeUndefined();
     // Two full teams on the pitch: nothing to borrow.
@@ -160,6 +159,8 @@ describe('match night', () => {
     expect(sanitizeMatch({ ...old, borrow: { team: 9, from: 1, ids: [] } }, 3)!.borrow).toBeNull();
     expect(sanitizeMatch({ ...old, borrow: { team: 1, from: 1, ids: [] } }, 3)!.borrow).toBeNull();
     expect(sanitizeMatch({ ...old, borrow: { team: 2, from: 1, ids: 'x' } }, 3)!.borrow).toBeNull();
+    // An old saved skip (empty ids, before v38 removed it): the step shows again.
+    expect(sanitizeMatch({ ...old, borrow: { team: 2, from: 1, ids: [] } }, 3)!.borrow).toBeNull();
     expect(sanitizeMatch({ ...old, borrow: { team: 2, from: 1, ids: [1, 'c'] } }, 3)!.borrow).toEqual({ team: 2, from: 1, ids: ['c'] });
   });
 });

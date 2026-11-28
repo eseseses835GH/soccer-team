@@ -88,7 +88,7 @@ export function liveToState(live: LiveData, dfltMs: number | null = null): LiveI
   const goals = lm.goals.map((g) => goalIn(g, live.at));
   const dflt = live.rules ? live.rules.matchMs : dfltMs;
   const at = history.length;
-  const borrow = lm.borrow ? { ...lm.borrow, ids: [...lm.borrow.ids] } : lm.borrowSkip ? { ...lm.borrowSkip, ids: [] } : null;
+  const borrow = lm.borrow?.ids.length ? { ...lm.borrow, ids: [...lm.borrow.ids] } : null;
   out.match = {
     onPitch: [lm.onPitch[0], lm.onPitch[1]],
     queue: [...lm.queue],
