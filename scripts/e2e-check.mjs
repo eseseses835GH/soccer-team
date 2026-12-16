@@ -56,7 +56,11 @@ await cloudRoutes(ctx, cloud);
 await page.goto(base);
 
 // 1. Quick add with level + positions + card (cards and sliders are folded under "עוד על השחקן"), duplicate rejected.
+// (The empty home's "הוספת שחקנים" opens the paste sheet, v39; one by one is on the players screen.)
 await page.getByRole('button', { name: 'הוספת שחקנים' }).click();
+assert(await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'empty home: "הוספת שחקנים" opens the paste sheet');
+await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).getByRole('button', { name: 'סגירה' }).click();
+await page.getByRole('button', { name: 'השחקנים' }).click();
 const more = page.locator('form.add details.more');
 assert(!(await more.evaluate((d) => d.open)), '"more about the player" starts folded');
 for (const [n, lvl, positions, cards] of [['אלון', '7', ['התקפה'], ['גורילה']], ['Ben', '4', ['טוב בשער', 'הגנה', 'קישור'], ['איטי', 'מפחד מהכדור']], ['גיא', '9', [], ['קוסם']]]) {
@@ -2088,6 +2092,46 @@ if (SB_URL) {
   await jp.waitForTimeout(500);
   assert((await jp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).count()) === 0, 'welcome: not shown when arriving through an invite');
   await jc.close();
+}
+
+// 20b. v39: the fast start. A fresh phone → "בואו נתחיל" → paste 10 names (a numbered WhatsApp list and a
+// phone number) → past the free 4 the login → "בואו נדרג אותם" one tap each (rate three, skip one,
+// "סיום") → home with all 10 ticked, no tour offer on top → "עושים כוחות".
+{
+  const sc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, nudges: true });
+  const scloud = cloudServer();
+  await cloudRoutes(sc, scloud);
+  const sp = await sc.newPage();
+  sp.on('pageerror', (e) => errors.push(`start: ${e.message}`));
+  await sp.goto(base);
+  await sp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'בואו נתחיל' }).click();
+  const paste = sp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+  assert(await paste.isVisible(), 'start: "בואו נתחיל" opens the paste sheet');
+  const names = ['אלי', 'דני', 'יוסי כהן', 'Ben', 'נועם', 'ליאור', 'עומר', 'רז', 'שחר', 'תומר'];
+  await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
+  await paste.getByRole('button', { name: 'הוספה (10)' }).click();
+  await loginInSheet(sp);
+  const rate = sp.getByRole('dialog', { name: 'בואו נדרג אותם' });
+  await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('start: no rating after adding'));
+  assert((await rate.locator('.rate-progress').textContent()) === '1/10' && (await rate.locator('.rate-name').textContent()) === 'אלי', 'start: rating starts at 1/10 אלי');
+  for (const lvl of ['8', '3', '6']) await rate.getByRole('radio', { name: lvl, exact: true }).click();
+  assert((await rate.locator('.rate-name').textContent()) === 'Ben', 'start: 4/10 is Ben');
+  await rate.getByRole('button', { name: 'דילוג' }).click();
+  await rate.getByRole('radio', { name: '9', exact: true }).click();
+  await rate.getByRole('button', { name: 'סיום' }).click();
+  assert(!(await rate.count()), 'start: "סיום" closes the rating');
+  const roster = await sp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
+  const lv = (n) => roster.find((p) => p.name === n)?.attrs.overall;
+  assert(roster.length === 10 && !roster.some((p) => /\d{4}/.test(p.name)), `start: roster ${roster.map((p) => p.name)}`);
+  assert(lv('אלי') === 8 && lv('דני') === 3 && lv('יוסי כהן') === 6 && lv('Ben') === 5 && lv('נועם') === 9 && lv('תומר') === 5, `start: levels ${roster.map((p) => `${p.name}=${p.attrs.overall}`)}`);
+  assert((await sp.locator('ul.attend input:checked').count()) === 10, 'start: all 10 ticked for tonight');
+  assert(await sp.getByRole('radiogroup', { name: 'כמה בקבוצה' }).isVisible(), 'start: the team size picker is on the home screen');
+  await sp.waitForTimeout(300);
+  assert(!(await sp.locator('.tour-offer').count()), 'start: no "סיור קצר?" on top of the fresh start');
+  await sp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams'));
+  assert((await sp.locator('.team').count()) >= 2, 'start: teams made');
+  await sc.close();
 }
 
 // 20a. v36: the tour. A new organizer is offered "סיור קצר?" once (after the welcome sheet); the steps

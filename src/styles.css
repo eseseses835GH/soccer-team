@@ -3022,6 +3022,13 @@ thead th {
 }
 .quick-rate .rate-name {
   margin: 0;
+  animation: rate-in 0.18s ease-out;
+}
+@keyframes rate-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .quick-rate .pos-picker .card-chips {
   justify-content: center;

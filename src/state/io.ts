@@ -10,7 +10,12 @@ import { sanitizeHistory, type EveningRecord } from './history';
 export interface ParsedRoster {
   players: Player[];
   skipped: { line: string; reason: string }[];
+  /** Ids of players whose line had a level (the rest are 5 by default). */
+  leveled: string[];
 }
+
+/** A list's numbering or bullet, as WhatsApp lists have them: "1. ", "2) ", "3 - ", "• ", "- ". */
+const LIST_MARK = /^(?:\d{1,2}(?:\s*[.)\-–:]\s*|\s+)(?=\D)|[-–•*·▪]\s*)/;
 
 // "טוב בשער" (the 🧤 chip's label) is read through its second word.
 const GK_WORDS = ['שוער', 'בשער', 'gk', 'goalkeeper', 'כן'];
@@ -25,29 +30,33 @@ export function parseRoster(text: string, existingNames: string[] = []): ParsedR
   const taken = new Set(existingNames.map((n) => n.trim()));
   const players: Player[] = [];
   const skipped: ParsedRoster['skipped'] = [];
+  const leveled: string[] = [];
   const lines = text.replace(/^﻿/, '').split(/\r?\n/);
   for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) continue;
     // A bare phone number is never a name (and never stored).
-    if (isPhone(line.split(/[,;\t|]/)[0])) {
+    if (isPhone(raw.trim().split(/[,;\t|]/)[0])) {
       skipped.push({ line: 'מספר טלפון', reason: 'בלי שם' });
       continue;
     }
+    const line = raw.trim().replace(LIST_MARK, '').trim();
+    if (!line) continue;
     let name = '';
     let level = 5;
+    let hasLevel = false;
     let rest = '';
     if (/[,;\t|]/.test(line)) {
       const fields = line.split(/[,;\t|]/).map((f) => f.trim());
       name = fields[0];
       const lv = fields.slice(1).find((f) => /^\d{1,2}$/.test(f));
       if (lv) level = Number(lv);
+      hasLevel = !!lv;
       rest = fields.slice(1).join(' ');
     } else {
       const m = line.match(/^(.*?)\s+(\d{1,2})(?:\s+(.*))?$/);
       if (m) {
         name = m[1];
         level = Number(m[2]);
+        hasLevel = true;
         rest = m[3] ?? '';
       } else name = line;
     }
@@ -66,9 +75,11 @@ export function parseRoster(text: string, existingNames: string[] = []): ParsedR
     const positions = parsePositionWords(words);
     const cards = parseCardNames(rest);
     taken.add(name);
-    players.push({ id: newId(), name, attrs: applyCards(level, cards), canGK, cards, ...(positions.length ? { positions } : {}) });
+    const id = newId();
+    if (hasLevel) leveled.push(id);
+    players.push({ id, name, attrs: applyCards(level, cards), canGK, cards, ...(positions.length ? { positions } : {}) });
   }
-  return { players, skipped };
+  return { players, skipped, leveled };
 }
 
 export const ROSTER_TEMPLATE =

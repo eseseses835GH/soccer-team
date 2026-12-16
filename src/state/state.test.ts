@@ -135,6 +135,13 @@ describe('roster import', () => {
     expect(players[3].cards).toEqual(['noPass']);
     expect(skipped.map((x) => x.reason)).toEqual(['השם כבר קיים', 'רמה חייבת להיות 1–10']);
   });
+  it('drops list numbering and bullets, and says who came with a level (v39)', () => {
+    const r = parseRoster('1. אבי\n2) דני 7\n3 - יוסי כהן\n4 רון\n• גל\n- נועם 3\n0541234567\n', []);
+    expect(r.players.map((x) => x.name)).toEqual(['אבי', 'דני', 'יוסי כהן', 'רון', 'גל', 'נועם']);
+    expect(r.players.map((x) => x.attrs.overall)).toEqual([5, 7, 5, 5, 5, 3]);
+    expect(r.leveled).toEqual([r.players[1].id, r.players[5].id]);
+    expect(r.skipped).toHaveLength(1);
+  });
   it('skips names already in the roster', () => {
     expect(parseRoster('אבי 5', ['אבי']).players).toEqual([]);
   });

@@ -26,7 +26,7 @@ export function Welcome({ onStart, onSample, onClose }: { onStart: () => void; o
     <Sheet title="פעם ראשונה בכוחות? 👋" onClose={done(onClose)}>
       <ol className="welcome-steps">
         <li>
-          <strong>מוסיפים את החבר׳ה</strong> פעם אחת, עם רמה מ־1 עד 10. אפשר גם מצ׳אט בוואטסאפ.
+          <strong>מדביקים את השמות</strong> ונותנים לכל אחד רמה מ־1 עד 10.
         </li>
         <li>
           <strong>בכל ערב מסמנים מי הגיע.</strong>

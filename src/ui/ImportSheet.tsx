@@ -251,7 +251,7 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
 }
 
 /** One new player at a time: optional positions, then a level (saved at once) — or skip (stays 5). */
-function QuickRate({ round, onRound, onClose }: { round: Round; onRound: (r: Round) => void; onClose: () => void }) {
+export function QuickRate({ round, onRound, onClose, title = 'דירוג מהיר' }: { round: Round; onRound: (r: Round) => void; onClose: () => void; title?: string }) {
   const { state, dispatch } = useStore();
   const voter = useVoterId();
   const playerVotes = usePlayerVotes().rows;
@@ -276,12 +276,14 @@ function QuickRate({ round, onRound, onClose }: { round: Round; onRound: (r: Rou
   };
 
   return (
-    <Sheet title="דירוג מהיר" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="rate quick-rate">
         <p className="rate-progress" dir="ltr">
           {round.at + 1}/{round.ids.length}
         </p>
-        <h3 className="rate-name">{p.name}</h3>
+        <h3 key={p.id} className="rate-name">
+          {p.name}
+        </h3>
         <PositionPicker
           canGK={gk}
           positions={positions}
