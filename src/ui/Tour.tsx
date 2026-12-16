@@ -2,8 +2,6 @@
 // being explained stays lit inside a dashed outline, and a handwritten note with an arrow points at it.
 // A step with no target is a note in the middle. Loaded only when a tour starts (with its font).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import '@fontsource/amatic-sc/hebrew-700.css';
-import '@fontsource/amatic-sc/latin-700.css';
 import { findTargets, holeBox, placeNote, type Box, type TourRoute, type TourStep } from './onboarding';
 
 export type TourEnd = 'done' | 'skip' | 'away';
