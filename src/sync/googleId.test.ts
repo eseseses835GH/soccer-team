@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gisUxMode, googleMode, makeNonce, saveGsiNonce, sha256Hex, takeGsiNonce } from './googleId';
+import { googleAuthUrl, googleMode, makeNonce, saveGsiNonce, sha256Hex, takeGsiNonce } from './googleId';
 
 describe('google sign-in nonce', () => {
   it('hashes like Supabase expects (SHA-256, lowercase hex)', async () => {
@@ -17,17 +17,15 @@ describe('google sign-in nonce', () => {
 });
 
 describe('which Google flow', () => {
-  const ok = { clientId: 'x.apps.googleusercontent.com', secure: true, iosHomeScreen: false, provider: true as boolean | null, gis: 'ready' as const };
-  it('uses our own page when everything is in place', () => {
-    expect(googleMode(ok)).toBe('gis');
-    expect(googleMode({ ...ok, provider: null })).toBe('gis');
-    expect(googleMode({ ...ok, gis: 'loading' })).toBe('loading');
+  const ok = { clientId: 'x.apps.googleusercontent.com', secure: true, iosHomeScreen: false, provider: true as boolean | null };
+  it("goes straight to Google's page when everything is in place (no waiting for anything)", () => {
+    expect(googleMode(ok)).toBe('direct');
+    expect(googleMode({ ...ok, provider: null })).toBe('direct');
   });
   it('falls back to the redirect through Supabase', () => {
-    expect(googleMode({ ...ok, clientId: '' })).toBe('redirect');
-    expect(googleMode({ ...ok, secure: false })).toBe('redirect');
-    expect(googleMode({ ...ok, iosHomeScreen: true })).toBe('redirect');
-    expect(googleMode({ ...ok, gis: 'failed' })).toBe('redirect');
+    expect(googleMode({ ...ok, clientId: '' })).toBe('supabase');
+    expect(googleMode({ ...ok, secure: false })).toBe('supabase');
+    expect(googleMode({ ...ok, iosHomeScreen: true })).toBe('supabase');
   });
   it('is off when the project has no Google', () => {
     expect(googleMode({ ...ok, provider: false })).toBe('off');
@@ -35,29 +33,20 @@ describe('which Google flow', () => {
   });
 });
 
-describe('popup or redirect (v16)', () => {
-  const UA = {
-    iosSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-    iosChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1',
-    ipadOs: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
-    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
-    androidWebView: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36',
-    instagram: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0',
-    desktopChrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-    windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-  };
-  it('redirects on iPhone/iPad (Safari, Chrome iOS, iPadOS) and in in-app browsers', () => {
-    expect(gisUxMode(UA.iosSafari, 5)).toBe('redirect');
-    expect(gisUxMode(UA.iosChrome, 5)).toBe('redirect');
-    expect(gisUxMode(UA.ipadOs, 5)).toBe('redirect');
-    expect(gisUxMode(UA.androidWebView, 5)).toBe('redirect');
-    expect(gisUxMode(UA.instagram, 5)).toBe('redirect');
-  });
-  it('keeps the popup on Android Chrome and desktop', () => {
-    expect(gisUxMode(UA.android, 5)).toBe('popup');
-    expect(gisUxMode(UA.desktopChrome, 0)).toBe('popup');
-    expect(gisUxMode(UA.ipadOs, 0)).toBe('popup'); // a real Mac's Safari
-    expect(gisUxMode(UA.windows, 0)).toBe('popup');
+describe("Google's sign-in address", () => {
+  it('asks for an ID token posted back to our /api/gsi, with the hashed nonce and the state', () => {
+    const u = new URL(googleAuthUrl({ clientId: 'cid.apps.googleusercontent.com', redirectUri: 'https://www.kadoregel.com/api/gsi', nonce: 'h'.repeat(64), state: 'st' }));
+    expect(u.origin + u.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      client_id: 'cid.apps.googleusercontent.com',
+      response_type: 'id_token',
+      response_mode: 'form_post',
+      redirect_uri: 'https://www.kadoregel.com/api/gsi',
+      scope: 'openid email profile',
+      nonce: 'h'.repeat(64),
+      state: 'st',
+      prompt: 'select_account',
+    });
   });
 });
 
@@ -69,16 +58,18 @@ describe('the nonce across the Google redirect', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
   it('is read once, with the screen to return to', () => {
-    saveGsiNonce('raw-1', '#settings', 1000);
-    expect(takeGsiNonce(2000)).toEqual({ raw: 'raw-1', back: '#settings' });
+    saveGsiNonce('raw-1', '#settings', 'st-1', 1000);
+    expect(takeGsiNonce(2000)).toEqual({ raw: 'raw-1', back: '#settings', state: 'st-1' });
     expect(takeGsiNonce(2000)).toBeNull();
   });
   it('expires after 15 minutes, and ignores junk', () => {
-    saveGsiNonce('raw-1', '#home', 0);
+    saveGsiNonce('raw-1', '#home', 'st', 0);
     expect(takeGsiNonce(16 * 60_000)).toBeNull();
     mem.set('kochot:gsi', '{bad');
     expect(takeGsiNonce()).toBeNull();
-    saveGsiNonce('raw-2', 'javascript:x', 0);
-    expect(takeGsiNonce(1)).toEqual({ raw: 'raw-2', back: '' });
+    saveGsiNonce('raw-2', 'javascript:x', 'st', 0);
+    expect(takeGsiNonce(1)).toEqual({ raw: 'raw-2', back: '', state: 'st' });
+    mem.set('kochot:gsi', JSON.stringify({ raw: 'r', back: '#home', at: 0 })); // saved before v39: no state
+    expect(takeGsiNonce(1)).toBeNull();
   });
 });

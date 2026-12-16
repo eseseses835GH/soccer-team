@@ -26,11 +26,20 @@ describe('reading a login from the address (v16)', () => {
   });
   it('takes the Google token from #gsi= and returns to the saved screen', () => {
     const jwt = 'aaa.bbb_-.ccc';
-    const r = parseAuthUrl(`${B}#gsi=${jwt}`, '#settings');
+    const saved = { back: '#settings', state: 'st8_abc-123' };
+    const r = parseAuthUrl(`${B}#gsi=${jwt}&gsi_state=st8_abc-123`, saved);
     expect(r.arrival).toEqual({ kind: 'gsi', credential: jwt });
     expect(r.clean).toBe('/#settings');
-    expect(parseAuthUrl(`${B}#gsi=not-a-jwt`).arrival).toEqual({ kind: 'error', code: 'gsi_bad' });
-    expect(parseAuthUrl(`${B}#gsi_error=csrf`, '#home')).toEqual({ arrival: { kind: 'error', code: 'gsi_csrf' }, join: null, clean: '/#home' });
+    expect(parseAuthUrl(`${B}#gsi=not-a-jwt&gsi_state=st8_abc-123`, saved).arrival).toEqual({ kind: 'error', code: 'gsi_bad' });
+    expect(parseAuthUrl(`${B}#gsi_error=cancel`, { back: '#home', state: 'x' })).toEqual({ arrival: { kind: 'error', code: 'gsi_cancel' }, join: null, clean: '/#home' });
+  });
+  it('refuses a Google token whose state is not the one this tab saved', () => {
+    const jwt = 'aaa.bbb.ccc';
+    expect(parseAuthUrl(`${B}#gsi=${jwt}&gsi_state=other123`, { back: '#home', state: 'mine1234' }).arrival).toEqual({ kind: 'error', code: 'gsi_state' });
+    expect(parseAuthUrl(`${B}#gsi=${jwt}`, { back: '#home', state: 'mine1234' }).arrival).toEqual({ kind: 'error', code: 'gsi_state' });
+    const r = parseAuthUrl(`${B}#gsi=${jwt}&gsi_state=mine1234`); // nothing saved (another tab, expired)
+    expect(r.arrival).toEqual({ kind: 'error', code: 'gsi_state' });
+    expect(r.clean).toBe('/');
   });
   it('a PKCE link from before v16 is still tried', () => {
     const r = parseAuthUrl(`${B}?code=abc&x=1#home`);
@@ -75,8 +84,12 @@ describe('making the session', () => {
     expect(await finishArrival(auth({ message: 'Failed to fetch' }))).toBe('אין חיבור לאינטרנט');
     setArrival({ kind: 'error', code: 'otp_expired' });
     expect(await finishArrival(auth())).toBe(LINK_EXPIRED);
-    setArrival({ kind: 'error', code: 'gsi_csrf' });
+    setArrival({ kind: 'error', code: 'gsi_state' });
     expect(await finishArrival(auth())).toBe(GOOGLE_FAILED);
+    setArrival({ kind: 'error', code: 'gsi_google' });
+    expect(await finishArrival(auth())).toBe(GOOGLE_FAILED);
+    setArrival({ kind: 'error', code: 'gsi_cancel' });
+    expect(await finishArrival(auth())).toBeNull(); // closed Google's page: no message
     setArrival({ kind: 'code', code: 'x' });
     expect(await finishArrival(auth({ message: 'code verifier missing' }))).toBe(LOGIN_FAILED);
   });

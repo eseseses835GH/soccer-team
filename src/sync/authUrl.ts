@@ -3,7 +3,8 @@
 //   implicit flow, so the session is in the hash: `#access_token=…&refresh_token=…` (or `#error=…`).
 //   Self-contained, so it works in whatever browser the mail app opens (PKCE needed the browser
 //   that asked).
-// - Google in redirect mode (iPhone): api/gsi.ts sends `#gsi=<id token>` (or `#gsi_error=…`).
+// - Google (v39: every browser, a full-page trip to Google's sign-in): api/gsi.ts sends
+//   `#gsi=<id token>&gsi_state=<state>` (or `#gsi_error=…`); the state must match the one saved here.
 // - an invite waiting for the login rides along as `?join=<token>` in the email link.
 // The address is read and cleaned before the app renders (main.tsx), so the tokens stay in the
 // URL for a moment only; the session is made once Supabase's library has loaded (SyncProvider).
@@ -16,15 +17,16 @@ export type AuthArrival =
   | { kind: 'code'; code: string } // a PKCE link from before v16
   | { kind: 'error'; code: string };
 
-const AUTH_HASH_KEYS = ['access_token', 'refresh_token', 'error', 'error_code', 'error_description', 'gsi', 'gsi_error'];
+const AUTH_HASH_KEYS = ['access_token', 'refresh_token', 'error', 'error_code', 'error_description', 'gsi', 'gsi_state', 'gsi_error'];
 const AUTH_QUERY_KEYS = ['code', 'error', 'error_code', 'error_description', 'join'];
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 /**
  * What the address brings, and the address to replace it with (null = leave it).
- * `gsiBack`: the screen to return to after a Google redirect (saved before leaving).
+ * `saved`: what was saved before leaving for Google (the screen to return to, and the state Google
+ * must echo back; a token without the matching state is refused).
  */
-export function parseAuthUrl(href: string, gsiBack = ''): { arrival: AuthArrival | null; join: string | null; clean: string | null } {
+export function parseAuthUrl(href: string, saved: { back: string; state: string } | null = null): { arrival: AuthArrival | null; join: string | null; clean: string | null } {
   const url = new URL(href);
   const raw = url.hash.slice(1);
   // Our own hashes (#home, #join=…, #players?import=shared) are never auth hashes.
@@ -40,7 +42,8 @@ export function parseAuthUrl(href: string, gsiBack = ''): { arrival: AuthArrival
     const gsi = h.get('gsi') ?? '';
     if (err) arrival = { kind: 'error', code: err };
     else if (h.has('gsi_error')) arrival = { kind: 'error', code: `gsi_${h.get('gsi_error') || 'bad'}` };
-    else if (gsi) arrival = JWT.test(gsi) ? { kind: 'gsi', credential: gsi } : { kind: 'error', code: 'gsi_bad' };
+    else if (gsi && !JWT.test(gsi)) arrival = { kind: 'error', code: 'gsi_bad' };
+    else if (gsi) arrival = saved?.state && h.get('gsi_state') === saved.state ? { kind: 'gsi', credential: gsi } : { kind: 'error', code: 'gsi_state' };
     else if (h.get('access_token') && h.get('refresh_token')) arrival = { kind: 'tokens', access_token: h.get('access_token')!, refresh_token: h.get('refresh_token')! };
     else arrival = { kind: 'error', code: 'unknown' };
   }
@@ -54,7 +57,7 @@ export function parseAuthUrl(href: string, gsiBack = ''): { arrival: AuthArrival
   for (const k of AUTH_QUERY_KEYS) q.delete(k);
   const search = q.toString() ? `?${q}` : '';
   const fromGoogle = arrival?.kind === 'gsi' || (arrival?.kind === 'error' && arrival.code.startsWith('gsi_'));
-  const hash = join ? `${JOIN_HASH}${encodeURIComponent(join)}` : authHash ? (fromGoogle ? gsiBack : '') : url.hash;
+  const hash = join ? `${JOIN_HASH}${encodeURIComponent(join)}` : authHash ? (fromGoogle ? (saved?.back ?? '') : '') : url.hash;
   return { arrival, join, clean: `${url.pathname}${search}${hash}` };
 }
 
@@ -64,19 +67,15 @@ let pending: AuthArrival | null = null;
 export function captureAuthArrival(): void {
   if (typeof location === 'undefined') return;
   const isGsi = /^#gsi(_error)?=/.test(location.hash);
-  const back = isGsi ? (takeGsiNonceBack() ?? '') : '';
-  const { arrival, clean } = parseAuthUrl(location.href, back);
+  const saved = isGsi ? takeGsiNonce() : null;
+  gsiNonce = saved?.raw ?? null;
+  const { arrival, clean } = parseAuthUrl(location.href, saved);
   if (clean !== null) history.replaceState(history.state, '', clean);
   if (arrival) pending = arrival;
 }
 
-// The nonce itself stays until the token is sent; only "where to return" is needed this early.
+// The raw nonce stays until the token is sent to Supabase.
 let gsiNonce: string | null = null;
-function takeGsiNonceBack(): string | null {
-  const n = takeGsiNonce();
-  gsiNonce = n?.raw ?? null;
-  return n?.back ?? null;
-}
 
 export const hasArrival = () => pending !== null;
 
@@ -110,6 +109,7 @@ export async function finishArrival(auth: AuthLike, offline = false): Promise<st
   };
   try {
     if (a.kind === 'error') {
+      if (a.code === 'gsi_cancel') return null; // closed Google's page: back where they were, nothing to say
       if (a.code.startsWith('gsi_')) return GOOGLE_FAILED;
       return /expired|otp|invalid|access_denied/.test(a.code) ? LINK_EXPIRED : LOGIN_FAILED;
     }

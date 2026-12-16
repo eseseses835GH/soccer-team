@@ -191,7 +191,7 @@
 ### 3. יוצרים "Client" (מפתח ההתחברות)
 1. **Clients** ← **Create client** (במסכים ישנים: **APIs & Services** ← **Credentials** ← **Create Credentials** ← **OAuth client ID**).
 2. **Application type**: **Web application**. **Name**: `Kochot web`.
-3. **Authorized JavaScript origins** ← **Add URI**. **חובה** (כפתור Google נפתח ישירות מהאתר, ו-Google מסרב לכל כתובת שלא ברשימה). הוסיפו את כולן, בלי `/` בסוף:
+3. **Authorized JavaScript origins** ← **Add URI**. (מאז v39 הכפתור לא טוען סקריפט של Google, אז זה כבר לא הכרחי; לא מזיק להשאיר.) הוסיפו את כולן, בלי `/` בסוף:
    - `https://kadoregel.com`
    - `https://www.kadoregel.com`
    - `https://soccer-team-tau.vercel.app`
@@ -203,8 +203,8 @@
    https://kadoregel.com/api/gsi
    https://soccer-team-tau.vercel.app/api/gsi
    ```
-   - הראשונה היא של Supabase: לדרך הגיבוי (אייקון במסך הבית של iPhone, או כש-Google לא נטען).
-   - השאר הן של האתר: ב-iPhone/iPad (ובדפדפנים בתוך וואטסאפ/אינסטגרם) Google לא נפתח בחלון קופץ, אלא עובר לדף של Google וחוזר ל-`/api/gsi` באתר. בלי הכתובות האלה Google יראה שגיאה `redirect_uri_mismatch`.
+   - הראשונה היא של Supabase: לדרך הגיבוי (אייקון במסך הבית של iPhone).
+   - השאר הן של האתר: הכפתור עובר לדף של Google וחוזר ל-`/api/gsi` באתר (בכל דפדפן). בלי הכתובות האלה Google יראה שגיאה `redirect_uri_mismatch`.
 5. **Create**.
 6. יופיעו **Client ID** ו-**Client secret**. **העתיקו את שניהם ושמרו במקום בטוח.** ייתכן ש-Google יראה את ה-secret רק עכשיו (אפשר להוריד אותו כקובץ JSON).
 
@@ -255,7 +255,7 @@
 הכתובת שממנה פתחתם את האפליקציה לא נמצאת ב-**Authorized JavaScript origins** של ה-Client ב-Google Cloud (פרק ה', סעיף 3). הוסיפו אותה בדיוק (עם `https`, בלי `/` בסוף), שמרו וחכו כמה דקות.
 
 **Google מראה "Error 400: redirect_uri_mismatch"**
-ב-Google Cloud, ב-Client ← **Authorized redirect URIs** צריכות להיות כל הכתובות מפרק ה', סעיף 3 (של Supabase וגם `.../api/gsi` של כל כתובת של האתר): עם `https`, בלי רווח ובלי `/` בסוף. אם זה קורה רק ב-iPhone, חסרה כתובת `/api/gsi`. שמרו וחכו כמה דקות (לפעמים לוקח עד חצי שעה).
+ב-Google Cloud, ב-Client ← **Authorized redirect URIs** צריכות להיות כל הכתובות מפרק ה', סעיף 3 (של Supabase וגם `.../api/gsi` של כל כתובת של האתר): עם `https`, בלי רווח ובלי `/` בסוף. כנראה חסרה כתובת `/api/gsi` של הכתובת שממנה פתחתם. שמרו וחכו כמה דקות (לפעמים לוקח עד חצי שעה).
 
 **ב-iPhone: "ההתחברות עם Google לא הצליחה"**
 - נסו שוב מאותו דפדפן, בלי לסגור את הלשונית באמצע.

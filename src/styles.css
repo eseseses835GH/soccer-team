@@ -2983,12 +2983,24 @@ thead th {
   background: var(--accent);
   color: var(--accent-ink);
 }
-/* Google's own button (an iframe it draws). color-scheme normal: no opaque backdrop behind the iframe in dark mode. */
-.gis-btn {
-  display: flex;
-  justify-content: center;
-  min-block-size: 44px;
-  color-scheme: normal;
+/* "המשך עם Google" (v39): always our own button. After the tap, a spinner takes the logo's place
+   (same size, so nothing moves) until Google's page opens. */
+.g-btn[aria-busy='true'] {
+  cursor: progress;
+}
+.g-spin {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-block-start-color: var(--ink);
+  animation: g-spin 0.7s linear infinite;
+  flex: none;
+}
+@keyframes g-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* v12: an organizer's phone while another phone runs tonight (LiveControl.tsx). */
