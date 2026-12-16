@@ -1,5 +1,6 @@
 import { loadJSON, saveJSON } from '../state/storage';
 import { PENDING_JOIN } from '../sync/SyncProvider';
+import { PENDING_ADD } from '../sync/pendingAdd';
 import { Sheet } from './components';
 
 /** Per phone: the first-visit "פעם ראשונה בכוחות?" was seen. */
@@ -8,7 +9,8 @@ const SEEN_KEY = 'kochot:welcomed';
 /** First visit only: an empty roster, never seen, and not arriving through an invite. */
 export function shouldWelcome(players: number, hash = location.hash): boolean {
   if (players > 0 || loadJSON<boolean>(SEEN_KEY)) return false;
-  if (hash.startsWith('#join') || loadJSON<string>(PENDING_JOIN)) return false;
+  // …nor coming back from a login with names waiting to be added (ResumeAdd).
+  if (hash.startsWith('#join') || loadJSON<string>(PENDING_JOIN) || loadJSON(PENDING_ADD)) return false;
   return true;
 }
 

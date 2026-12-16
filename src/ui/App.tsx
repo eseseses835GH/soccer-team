@@ -36,6 +36,7 @@ import { CardsButton } from '../card/CardsButton';
 import { findTargets, markTourSeen, onTourStart, ORG_STEPS, PLAYER_STEPS, takePendingTour, type TourKind, type TourStep } from './onboarding';
 import type { TourEnd } from './Tour';
 import { StartSheet } from './StartSheet';
+import { ResumeAdd } from './ResumeAdd';
 import { splitTeams } from './split';
 import { UpdateGate } from './UpdateGate';
 
@@ -468,6 +469,8 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
         </Suspense>
       )}
       {paste && !tour && <StartSheet onClose={() => setPaste(false)} />}
+      {/* Players that waited for a login that reloaded the page (v39). */}
+      <ResumeAdd />
       <UpdateGate />
       <Toast message={toast} />
       </CardViewer>

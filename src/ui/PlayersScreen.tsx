@@ -160,7 +160,7 @@ export function PlayersScreen() {
       setPositions([]);
       setError(null);
       nameRef.current?.focus();
-    });
+    }, { present: true });
   };
 
   const fixedKeepers = state.settings.gkMode === 'fixed';
