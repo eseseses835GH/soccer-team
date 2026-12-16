@@ -2,7 +2,7 @@
 // team, teams from the server (split-teams; this phone never gets a level), one total per team, then
 // he runs it like any runner. Same look as the organizer's main screen.
 import { Avatar } from '../photos/Avatar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keyOf, planFormat } from '../engine';
 import { liveFromState } from '../sync/live';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
@@ -10,7 +10,8 @@ import { useRunner } from '../sync/RunnerProvider';
 import { resultFromSplit, splitApi, withRules, type SplitReply } from '../sync/splitRemote';
 import { useSync } from '../sync/SyncProvider';
 import { loadJSON, saveJSON } from '../state/storage';
-import { useStore } from '../state/store';
+import { localKV, useStore } from '../state/store';
+import { clearDraft, loadDraft, saveDraft } from '../sync/eveningDraft';
 import { useUi } from './App';
 import { planSentence, SIZES } from './HomeScreen';
 import { LiveView } from './PlayerHome';
@@ -34,10 +35,13 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   const [size, setSize] = useState<number>(() => (SIZES.includes(saved?.size ?? 0) ? saved!.size! : 5));
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
-  const [teams, setTeams] = useState<{ reply: SplitReply; shown: number[][] } | null>(null);
+  // v39: teams and tonight's rules survive a reload until "התחלת משחק" (PlayerHome opened the draft).
+  const [draft] = useState(() => loadDraft(localKV, gid));
+  const [teams, setTeams] = useState<{ reply: SplitReply; shown: number[][] } | null>(draft?.teams ?? null);
   const [guest, setGuest] = useState(false);
   // Tonight's match rules he changed (only those go to the server, on top of the group's).
-  const [tonight, setTonight] = useState<Partial<EveningRules>>({});
+  const [tonight, setTonight] = useState<Partial<EveningRules>>(draft?.tonight ?? {});
+  useEffect(() => saveDraft(localKV, gid, { tonight, teams }), [gid, tonight, teams]);
   const [rulesOpen, setRulesOpen] = useState(false);
   const keep = (ids: string[], s: number) => saveJSON(pickKey(gid), { ids, size: s });
 
@@ -86,6 +90,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     const data = liveFromState({ result, match: null, players: state.players, settings, now });
     const start = () => {
       runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result, match: null, dayAt: now });
+      clearDraft(localKV, gid);
       onClose();
     };
     return (

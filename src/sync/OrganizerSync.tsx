@@ -12,6 +12,7 @@ import { createOrganizerControl, ENDED, type TakeResult } from './organizerContr
 import { eveningId } from '../state/history';
 import { playersApi, type VoteRow } from './players';
 import { useSync } from './SyncProvider';
+import { onBeforeReload } from './beforeReload';
 
 /** A cloud group this phone organizes (a player's group, once the app has them, says role 'player'). */
 export const isOrganizerGroup = (g: GroupMeta) => g.synced && (g as GroupMeta & { role?: string }).role !== 'player';
@@ -69,7 +70,13 @@ export function OrganizerSync({ children }: { children: ReactNode }) {
       }),
     [client],
   );
-  useEffect(() => () => ctl.dispose(), [ctl]);
+  useEffect(() => {
+    const offReload = onBeforeReload(() => ctl.flush());
+    return () => {
+      offReload();
+      ctl.dispose();
+    };
+  }, [ctl]);
 
   // Open / back on screen: run it (republish, so a crashed phone doesn't leave a stale row) or view
   // it when another phone runs it. Changes on the row (someone took control, ended it) come live.
