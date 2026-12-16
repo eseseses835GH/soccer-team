@@ -1054,3 +1054,14 @@ The user at the pitch: usually "משלימים 2 מהמפסידה ומעכשיו
 
 ## "סיום משחק" only after the start (v38)
 - User: "how can you end a match if the time didn't start?" The button shows once the match started (`inProgress`: the clock ran or a goal). Before that the match screen has only "התחלה".
+
+## Fast start: paste the names, rate them, make teams (v39)
+User (feedback from real new users: getting to the first teams took too much work, adding players one by one with levels): "שפשוט ידביק שמות ואז שייפתח לו גם הפופאפ הזה של בוא נדרג אותם - הux ממש חשוב".
+- **"בואו נתחיל"** (welcome) and the empty home's **"הוספת שחקנים"** open one sheet, "מי משחק אצלכם?": a big box (placeholder "הדביקו את השמות — אחד בכל שורה, או רשימה מהווטסאפ") and "הוספה (N)" with a live count. One small link under it, "מקובץ וואטסאפ או מאנשי הקשר", opens the full "ייבוא רשימה" sheet. Adding one by one stays on the players screen.
+- **Parsing** is the import's: a pasted WhatsApp chat (or participants CSV) gives its senders' names; anything else is a line per player (`parseRoster`). New in `parseRoster` (both sheets): a list's numbering or bullet is dropped ("1. אבי", "2) דני", "3 - יוסי", "• גל", "4 רון"), as WhatsApp lists are written. Phone numbers are dropped as before. Names already in the roster are left out.
+- **Right after adding**, "בואו נדרג אותם" opens by itself: the import's quick rating (one tap per player, moves on; "דילוג" stays 5; position chips optional). A line that came with a level ("אבי 8") isn't asked again. Synced groups: `playerAtLevel`, as before.
+- **However it ends** (the last level, "סיום", ✕) everyone added is ticked for tonight, the page is at the top (size picker, "עושים כוחות" ready) and one toast: "כולם מסומנים להיום ✓".
+- **Free limit:** the same gate as the import (logged out past 4 players → login, then the add and the rating).
+- **Tour:** starting this way marks the organizer's "סיור קצר?" as offered — the start already lands on a ready home screen and the offer card would sit on top of it. "סיור באפליקציה" in help still replays it.
+- The sheet lives in `HomeScreen` as the first child of both returns, so it survives the empty → filled roster switch.
+- Code: `src/ui/StartSheet.tsx` (new), `HomeScreen.tsx`, `Welcome.tsx` (step 1 text), `ImportSheet.tsx` (`QuickRate` exported, title prop, the name slides in), `state/io.ts` (`LIST_MARK`, `leveled`). Tests: `state.test.ts` (numbering, `leveled`), e2e 20b (fresh phone → 10 names → login → rate/skip/סיום → 10 ticked, no tour offer → teams) and e2e 1 (empty home opens the sheet).
