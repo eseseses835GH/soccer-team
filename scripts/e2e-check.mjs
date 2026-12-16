@@ -2651,7 +2651,7 @@ if (SB_URL) {
 
 // 23d. v39: a player edits the teams by hand. On his new evening's teams: the score comes from
 // split-teams "evaluate" (the real bundled handler) → tap a player, then one from the other team →
-// swapped, a new evaluate (debounced: two quick swaps = one call) and its score + totals on screen, no
+// swapped, a new evaluate (debounced: two quick swaps = one call) and its score (no totals) on screen, no
 // new split → "התחלת משחק" publishes the edited teams. As the runner: "עריכת קבוצות" before the match,
 // gone while it runs, back after → the same tap-to-swap in a sheet → the swap goes live, with its score.
 if (SB_URL) {
@@ -2676,7 +2676,8 @@ if (SB_URL) {
   const split = db.splits[0].body;
   const ev0 = db.evals[0];
   assert(ev0.status === 200 && ev0.req.mode === 'evaluate' && ev0.req.assignment.join() === split.assignment.join() && !('present' in ev0.req), `player swap: first evaluate ${JSON.stringify(ev0.req)}`);
-  assert(JSON.stringify(Object.keys(ev0.body).sort()) === '["score","totals"]', `player swap: evaluate reply ${JSON.stringify(ev0.body)}`);
+  assert(JSON.stringify(Object.keys(ev0.body)) === '["score"]', `player swap: evaluate reply ${JSON.stringify(ev0.body)}`);
+  assert((await totalsShown()).join() === split.totals.join(), `player swap: totals of the server's split ${await totalsShown()} vs ${split.totals}`);
   await wp.waitForTimeout(200);
   assert((await shownScore()) === ev0.body.score, `player swap: score ${await shownScore()} vs ${ev0.body.score}`);
   // Swap the first player of each team.
@@ -2693,7 +2694,7 @@ if (SB_URL) {
   await wp.waitForTimeout(200);
   assert((await wp.locator('.team').nth(0).innerText()).includes(b) && (await wp.locator('.team').nth(1).innerText()).includes(a), `player swap: ${a} ⇄ ${b} not swapped on screen`);
   assert((await shownScore()) === ev1.body.score, `player swap: score after swap ${await shownScore()} vs ${ev1.body.score}`);
-  assert((await totalsShown()).join() === ev1.body.totals.join(), `player swap: totals ${await totalsShown()} vs ${ev1.body.totals}`);
+  assert(!(await wp.locator('.team .team-sub', { hasText: 'כוח' }).count()), `player swap: totals shown after a swap ${await totalsShown()}`);
   assert(db.splits.length === 1, `player swap: a swap asked for a new split (${db.splits.length})`);
   // Two quick swaps: one evaluate.
   const m = (t, i) => wp.locator('.team').nth(t).locator('.member').nth(i);
@@ -2739,6 +2740,7 @@ if (SB_URL) {
   await wp.waitForTimeout(200);
   const evR = db.evals[db.evals.length - 1];
   assert(Number(await sheet.locator('.score-num').textContent()) === evR.body.score, 'player swap: runner sheet score');
+  assert(!(await sheet.locator('.team-sub', { hasText: 'כוח' }).count()), 'player swap: totals in the runner sheet');
   assert(!/"(attrs|levelVotes|cards|overall|weaknesses)":/.test(JSON.stringify(db.data)), 'player swap: ratings in the snapshot');
   if (process.env.SHOT_DIR) await wp.screenshot({ path: `${process.env.SHOT_DIR}/p-swap-runner.png` });
   await sheet.getByRole('button', { name: 'סיום' }).click();

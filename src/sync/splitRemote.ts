@@ -53,11 +53,11 @@ export function withRules(base: Settings, s: SplitReply): Settings {
 }
 
 /** v39: an evaluate reply, checked (null = not one, e.g. an older function that only splits). */
-export function parseEvaluateReply(raw: unknown, k: number): EvaluateReply | null {
+export function parseEvaluateReply(raw: unknown): EvaluateReply | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<EvaluateReply>;
-  if (!Number.isInteger(r.score) || r.score! < 0 || r.score! > 100 || !isInts(r.totals) || r.totals.length !== k) return null;
-  return { score: r.score!, totals: r.totals };
+  if (!Number.isInteger(r.score) || r.score! < 0 || r.score! > 100) return null;
+  return { score: r.score! };
 }
 
 export function splitApi(sb: SupabaseClient) {
@@ -79,10 +79,9 @@ export function splitApi(sb: SupabaseClient) {
       if (!reply) throw new SyncError('bad reply', 'other');
       return reply;
     },
-    /** v39: the score + totals of teams edited on this phone (informative only). */
+    /** v39: the score of teams edited on this phone (informative only). */
     async evaluate(req: Omit<EvaluateRequest, 'mode'>): Promise<EvaluateReply> {
-      const k = Math.max(-1, ...req.assignment) + 1;
-      const reply = parseEvaluateReply(await call({ mode: 'evaluate', ...req }), k);
+      const reply = parseEvaluateReply(await call({ mode: 'evaluate', ...req }));
       if (!reply) throw new SyncError('bad reply', 'other');
       return reply;
     },

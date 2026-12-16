@@ -1075,7 +1075,7 @@ async function handleEvaluate(raw, deps) {
   const counts = new Array(k).fill(0);
   req.assignment.forEach((t) => counts[t]++);
   const ev = evaluate(players, req.assignment, k, engineOptions(settings), g.doc.constraints, [...counts].sort((a, b) => b - a));
-  return { status: 200, body: { score: ev.score, totals: teamTotals(req.playerIds, req.assignment, k, g.players, settings.weights) } };
+  return { status: 200, body: { score: ev.score } };
 }
 async function handleSplit(raw, deps) {
   if (raw && typeof raw === "object" && raw.mode === "evaluate") return handleEvaluate(raw, deps);

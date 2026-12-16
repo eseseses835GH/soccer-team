@@ -116,10 +116,9 @@ export interface EvaluateRequest {
   teamSize: number;
 }
 
-/** What a player may see about teams he made: the same 0–100 score as the organizer's meter and the totals. */
+/** What a player may see about teams he edited: only the 0–100 score of the organizer's meter (no totals: one swap's change would be the level difference of two players). */
 export interface EvaluateReply {
   score: number;
-  totals: number[];
 }
 
 export type EvaluateResult = { status: 200; body: EvaluateReply } | { status: 400 | 401 | 403 | 404; body: { error: SplitError } };
@@ -163,7 +162,7 @@ async function member(groupId: string, uid: string, deps: SplitDeps) {
   return role === 'organizer' || role === 'player';
 }
 
-/** v39: score + totals of teams a player edited by hand (same numbers as the organizer's teams screen). */
+/** v39: the score of teams a player edited by hand (the organizer's meter number). Nothing else. */
 export async function handleEvaluate(raw: unknown, deps: SplitDeps): Promise<EvaluateResult> {
   const uid = await deps.userId();
   if (!uid) return err(401, 'auth');
@@ -181,7 +180,7 @@ export async function handleEvaluate(raw: unknown, deps: SplitDeps): Promise<Eva
   req.assignment.forEach((t) => counts[t]++);
   // Like the organizer's meter (TeamsScreen → evaluateResult): his roster, his weights and constraints.
   const ev = evaluate(players as Player[], req.assignment, k, engineOptions(settings), g.doc.constraints, [...counts].sort((a, b) => b - a));
-  return { status: 200, body: { score: ev.score, totals: teamTotals(req.playerIds, req.assignment, k, g.players, settings.weights) } };
+  return { status: 200, body: { score: ev.score } };
 }
 
 /** One function, two modes: a split (default) or `mode: 'evaluate'`. */

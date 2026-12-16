@@ -172,12 +172,12 @@ export function SwapTeams({
 }
 
 /**
- * v39: the balance score + totals of teams on a player's phone, from split-teams' "evaluate" (it has
+ * v39: the balance score of teams on a player's phone, from split-teams' "evaluate" (it has
  * the levels; this phone never does). Asked 400 ms after the teams stop changing. While a new answer
- * is on its way the last score stays (no jump) and the totals are hidden; offline, an old function or
+ * is on its way the last score stays (no jump); offline, an old function or
  * any error → null (nothing shown). Informative only: nothing waits for it.
  */
-export function useServerScore(gid: string, r: GameResult | null): { score: number; totals: number[] | null } | null {
+export function useServerScore(gid: string, r: GameResult | null): number | null {
   const sync = useSync();
   const [got, setGot] = useState<{ key: string; reply: EvaluateReply } | null>(null);
   const key = r ? JSON.stringify([gid, r.playerIds, r.assignment, r.teamSize]) : '';
@@ -200,7 +200,7 @@ export function useServerScore(gid: string, r: GameResult | null): { score: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (!got || !key) return null;
-  return { score: got.reply.score, totals: got.key === key ? got.reply.totals : null };
+  return got.reply.score;
 }
 
 /**
@@ -218,7 +218,7 @@ export function RunnerTeamsSheet({ onClose }: { onClose(): void }) {
   const place = (t: number) => (!m ? (t < 2 ? 'פותחים' : `בתור #${t - 1}`) : m.onPitch.includes(t) ? 'על המגרש' : m.queue.indexOf(t) >= 0 ? `בתור #${m.queue.indexOf(t) + 1}` : '');
   return (
     <Sheet title="עריכת קבוצות" onClose={onClose}>
-      {score && <ScoreMeter score={score.score} />}
+      {score !== null && <ScoreMeter score={score} />}
       <SwapTeams
         r={r}
         settings={state.settings}
@@ -227,7 +227,6 @@ export function RunnerTeamsSheet({ onClose }: { onClose(): void }) {
         setSel={setSel}
         onSwap={(i, j) => dispatch({ type: 'swap', i, j })}
         onSwapSub={(subId, i) => dispatch({ type: 'swapSub', subId, i })}
-        totals={score?.totals ?? null}
         place={place}
       />
       <button type="button" className="btn btn-primary btn-block" onClick={onClose}>

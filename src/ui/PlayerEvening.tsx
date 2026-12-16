@@ -105,7 +105,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     };
     return (
       <section className="player-home" aria-label="הקבוצות">
-        {score && <ScoreMeter score={score.score} />}
+        {score !== null && <ScoreMeter score={score} />}
         <SwapTeams
           r={result}
           settings={settings}
@@ -114,7 +114,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
           setSel={setSel}
           onSwap={(i, j) => edit({ type: 'swap', i, j })}
           onSwapSub={(subId, i) => edit({ type: 'swapSub', subId, i })}
-          totals={score?.totals ?? (asSplit ? teams.reply.totals : null)}
+          totals={asSplit ? teams.reply.totals : null}
           afterGrid={settings.gkMode === 'rotate' && <GkOrderButton onClick={() => setGkOpen(true)} />}
         />
         {gkOpen && settings.gkMode === 'rotate' && (

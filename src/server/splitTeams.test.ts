@@ -190,11 +190,10 @@ describe('split-teams evaluate (v39)', () => {
   };
   const evReq = (b: SplitReply, assignment = b.assignment) => ({ mode: 'evaluate', groupId: GID, playerIds: b.playerIds, assignment, teamSize: b.teamSize });
 
-  it("gives only the score and the totals, the organizer's numbers for the same teams", async () => {
+  it("gives only the score, the organizer's number for the same teams", async () => {
     const split = ok(await handleSplit({ groupId: GID, present: TEN, teamSize: 5 }, deps()));
     const body = evalOk(await handleSplit(evReq(split), deps()));
-    expect(Object.keys(body).sort()).toEqual(['score', 'totals']);
-    expect(body.totals).toEqual(split.totals);
+    expect(Object.keys(body)).toEqual(['score']);
     const players = split.playerIds.map((id) => sanitizePlayer(roster().find((p) => p.id === id)!)!);
     const constraints = { together: [['p1', 'p2']] as [string, string][], apart: [] };
     const settings = { ...DEFAULT_SETTINGS, gkMode: 'rotate' as const };
@@ -202,7 +201,7 @@ describe('split-teams evaluate (v39)', () => {
     expect(Number.isInteger(body.score) && body.score >= 0 && body.score <= 100).toBe(true);
   });
 
-  it('a swap moves the totals and the score', async () => {
+  it('a swap moves the score, and no totals come back', async () => {
     const split = ok(await handleSplit({ groupId: GID, present: TEN, teamSize: 5 }, deps()));
     // The strongest and weakest player change sides when they're apart; otherwise swap the first two across.
     const i = split.playerIds.indexOf('p1');
@@ -210,8 +209,7 @@ describe('split-teams evaluate (v39)', () => {
     const asg = [...split.assignment];
     [asg[i], asg[j]] = [asg[j], asg[i]];
     const body = evalOk(await handleSplit(evReq(split, asg), deps()));
-    expect(Math.abs(body.totals.reduce((a, x) => a + x, 0) - split.totals.reduce((a, x) => a + x, 0))).toBeLessThanOrEqual(1);
-    expect(body.totals).not.toEqual(split.totals);
+    expect(Object.keys(body)).toEqual(['score']);
     const base = evalOk(await handleSplit(evReq(split), deps()));
     expect(body.score).toBeLessThanOrEqual(base.score);
   });
