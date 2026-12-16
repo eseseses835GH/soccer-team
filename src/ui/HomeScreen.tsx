@@ -14,6 +14,7 @@ import { GuestSheet } from './GuestSheet';
 import { usePlayerGate } from './useGate';
 import { useVoterId } from '../sync/SyncProvider';
 import { Welcome, shouldWelcome } from './Welcome';
+import { StartSheet } from './StartSheet';
 import { splitTeams } from './split';
 import { useLiveControl } from '../sync/OrganizerSync';
 import { runnerLine } from './LiveControl';
@@ -54,6 +55,9 @@ export function HomeScreen() {
   const recent = state.history.some((h) => h.endedAt > Date.now() - REVIEW_WINDOW_MS);
   const myId = useMyOrgPlayer(current.id, current.synced && (!cardInviteAnswered(current.id) || recent));
   const [welcome, setWelcome] = useState(() => shouldWelcome(state.players.length));
+  // Paste → rate → ticked (v39). First child of both returns below, so it lives on when the roster fills.
+  const [starting, setStarting] = useState(false);
+  const start = starting ? <StartSheet onClose={() => setStarting(false)} /> : null;
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('');
   const [confirmResplit, setConfirmResplit] = useState(false);
@@ -116,11 +120,12 @@ export function HomeScreen() {
   if (state.players.length === 0) {
     return (
       <>
+      {start}
       {welcome && (
         <Welcome
           onStart={() => {
             setWelcome(false);
-            go('players');
+            setStarting(true);
           }}
           onSample={() => {
             setWelcome(false);
@@ -130,9 +135,9 @@ export function HomeScreen() {
         />
       )}
       <Empty icon={<KickArt />} title="בואו נכיר את החבר׳ה">
-        <p>מוסיפים כל אחד פעם אחת. אחר כך רק מסמנים מי הגיע, והקבוצות מתחלקות לבד.</p>
+        <p>מדביקים את השמות, נותנים לכל אחד רמה, ועושים כוחות.</p>
         <div className="stack narrow">
-          <button type="button" className="btn btn-primary btn-block btn-invite" onClick={() => go('players')}>
+          <button type="button" className="btn btn-primary btn-block btn-invite" onClick={() => setStarting(true)}>
             הוספת שחקנים
           </button>
           <button type="button" className="btn btn-quiet btn-block" onClick={() => dispatch({ type: 'loadSample', now: now() })}>
@@ -156,6 +161,8 @@ export function HomeScreen() {
   const mine = myId ? state.players.find((p) => p.id === myId) : undefined;
 
   return (
+    <>
+    {start}
     <section className="home" aria-labelledby="home-h">
       {offerInstall ? (
         <InstallCard install={install} />
@@ -305,5 +312,6 @@ export function HomeScreen() {
         </Sheet>
       )}
     </section>
+    </>
   );
 }

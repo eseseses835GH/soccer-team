@@ -3022,6 +3022,13 @@ thead th {
 }
 .quick-rate .rate-name {
   margin: 0;
+  animation: rate-in 0.18s ease-out;
+}
+@keyframes rate-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .quick-rate .pos-picker .card-chips {
   justify-content: center;
@@ -3133,28 +3140,32 @@ thead th {
   margin-block-start: 32px;
 }
 
-/* ---------- a new version is ready ---------- */
-.update-bar {
+/* ---------- a new version is ready: nothing gets past it (v39) ---------- */
+.update-gate {
   position: fixed;
-  inset-inline: 12px;
-  inset-block-start: calc(8px + env(safe-area-inset-top));
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  max-inline-size: 536px;
-  margin-inline: auto;
-  padding: 8px 14px;
-  border-radius: var(--r-pill);
-  background: var(--hero);
-  color: var(--hero-ink);
-  font-weight: 600;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.6);
+  animation: fade var(--dur-2) var(--ease-out);
 }
-.update-bar .text-btn {
-  color: var(--hero-ink);
-  text-decoration: underline;
+.update-card {
+  inline-size: 100%;
+  max-inline-size: 320px;
+  padding: 24px 20px 20px;
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-3);
+  text-align: center;
+}
+.update-card .kick-art {
+  inline-size: 132px;
+  margin-block-end: 12px;
+}
+.update-card h2 {
+  margin: 0 0 20px;
 }
 
 /* ---------- design pass: press feedback, invite, motion, art ---------- */

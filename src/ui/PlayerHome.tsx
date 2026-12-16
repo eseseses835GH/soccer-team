@@ -2,7 +2,8 @@
 // "who are you?" the first time. DECISIONS → "Players and live evening — player side (v10)".
 import { useEffect, useState, type ReactNode } from 'react';
 import { bibLook, verb, type TeamLook } from '../state/model';
-import { LocalStore, useGroups, useStore } from '../state/store';
+import { LocalStore, localKV, useGroups, useStore } from '../state/store';
+import { clearDraft, loadDraft, saveDraft } from '../sync/eveningDraft';
 import { liveClockMs, someoneElseRuns, type LiveData } from '../sync/live';
 import { claimChoices, cleanName, clockText, liveName, liveNow, MAX_PLAYER_NAME, rateCard, sameName } from '../sync/playerGroup';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
@@ -37,8 +38,19 @@ export function PlayerHome() {
   useEffect(() => setLater(loadJSON<boolean>(laterKey(current.id)) === true), [current.id]);
   const now = useNow(1000);
   const runner = useRunner();
-  /** v20: making teams for a new evening. */
-  const [starting, setStarting] = useState(false);
+  /** v20: making teams for a new evening (v39: kept on the phone, so a reload comes back to it). */
+  const [starting, setStarting] = useState(() => !!loadDraft(localKV, current.id));
+  useEffect(() => setStarting(!!loadDraft(localKV, current.id)), [current.id]);
+  const startEvening = (on: boolean) => {
+    if (on) saveDraft(localKV, current.id, { tonight: {}, teams: null });
+    else clearDraft(localKV, current.id);
+    setStarting(on);
+  };
+  // Someone's evening is live (or this phone runs one): the draft is over.
+  const liveOn = !!liveNow(pg.live, now) || !!runner.app;
+  useEffect(() => {
+    if (liveOn && starting) startEvening(false);
+  }, [liveOn, starting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (pg.load === 'signedOut') {
     return (
@@ -119,7 +131,7 @@ export function PlayerHome() {
   }
 
   const live = liveNow(pg.live, now);
-  if (starting && !live) return <NewEvening gid={current.id} onClose={() => setStarting(false)} />;
+  if (starting && !live) return <NewEvening gid={current.id} onClose={() => startEvening(false)} />;
 
   const card = rateCard(pg.pub, pg.votes);
   const myId = mine ? pg.pub.me.playerId : null;
@@ -157,7 +169,7 @@ export function PlayerHome() {
         ) : (
           <Empty icon="🌙" title="אין ערב עכשיו">
             <div className="stack narrow">
-              <button type="button" className="btn btn-primary btn-block" onClick={() => setStarting(true)}>
+              <button type="button" className="btn btn-primary btn-block" onClick={() => startEvening(true)}>
                 ערב חדש
               </button>
             </div>

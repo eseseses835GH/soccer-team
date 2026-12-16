@@ -56,7 +56,11 @@ await cloudRoutes(ctx, cloud);
 await page.goto(base);
 
 // 1. Quick add with level + positions + card (cards and sliders are folded under "עוד על השחקן"), duplicate rejected.
+// (The empty home's "הוספת שחקנים" opens the paste sheet, v39; one by one is on the players screen.)
 await page.getByRole('button', { name: 'הוספת שחקנים' }).click();
+assert(await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'empty home: "הוספת שחקנים" opens the paste sheet');
+await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).getByRole('button', { name: 'סגירה' }).click();
+await page.getByRole('button', { name: 'השחקנים' }).click();
 const more = page.locator('form.add details.more');
 assert(!(await more.evaluate((d) => d.open)), '"more about the player" starts folded');
 for (const [n, lvl, positions, cards] of [['אלון', '7', ['התקפה'], ['גורילה']], ['Ben', '4', ['טוב בשער', 'הגנה', 'קישור'], ['איטי', 'מפחד מהכדור']], ['גיא', '9', [], ['קוסם']]]) {
@@ -2090,6 +2094,46 @@ if (SB_URL) {
   await jc.close();
 }
 
+// 20b. v39: the fast start. A fresh phone → "בואו נתחיל" → paste 10 names (a numbered WhatsApp list and a
+// phone number) → past the free 4 the login → "בואו נדרג אותם" one tap each (rate three, skip one,
+// "סיום") → home with all 10 ticked, no tour offer on top → "עושים כוחות".
+{
+  const sc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, nudges: true });
+  const scloud = cloudServer();
+  await cloudRoutes(sc, scloud);
+  const sp = await sc.newPage();
+  sp.on('pageerror', (e) => errors.push(`start: ${e.message}`));
+  await sp.goto(base);
+  await sp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'בואו נתחיל' }).click();
+  const paste = sp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+  assert(await paste.isVisible(), 'start: "בואו נתחיל" opens the paste sheet');
+  const names = ['אלי', 'דני', 'יוסי כהן', 'Ben', 'נועם', 'ליאור', 'עומר', 'רז', 'שחר', 'תומר'];
+  await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
+  await paste.getByRole('button', { name: 'הוספה (10)' }).click();
+  await loginInSheet(sp);
+  const rate = sp.getByRole('dialog', { name: 'בואו נדרג אותם' });
+  await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('start: no rating after adding'));
+  assert((await rate.locator('.rate-progress').textContent()) === '1/10' && (await rate.locator('.rate-name').textContent()) === 'אלי', 'start: rating starts at 1/10 אלי');
+  for (const lvl of ['8', '3', '6']) await rate.getByRole('radio', { name: lvl, exact: true }).click();
+  assert((await rate.locator('.rate-name').textContent()) === 'Ben', 'start: 4/10 is Ben');
+  await rate.getByRole('button', { name: 'דילוג' }).click();
+  await rate.getByRole('radio', { name: '9', exact: true }).click();
+  await rate.getByRole('button', { name: 'סיום' }).click();
+  assert(!(await rate.count()), 'start: "סיום" closes the rating');
+  const roster = await sp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
+  const lv = (n) => roster.find((p) => p.name === n)?.attrs.overall;
+  assert(roster.length === 10 && !roster.some((p) => /\d{4}/.test(p.name)), `start: roster ${roster.map((p) => p.name)}`);
+  assert(lv('אלי') === 8 && lv('דני') === 3 && lv('יוסי כהן') === 6 && lv('Ben') === 5 && lv('נועם') === 9 && lv('תומר') === 5, `start: levels ${roster.map((p) => `${p.name}=${p.attrs.overall}`)}`);
+  assert((await sp.locator('ul.attend input:checked').count()) === 10, 'start: all 10 ticked for tonight');
+  assert(await sp.getByRole('radiogroup', { name: 'כמה בקבוצה' }).isVisible(), 'start: the team size picker is on the home screen');
+  await sp.waitForTimeout(300);
+  assert(!(await sp.locator('.tour-offer').count()), 'start: no "סיור קצר?" on top of the fresh start');
+  await sp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams'));
+  assert((await sp.locator('.team').count()) >= 2, 'start: teams made');
+  await sc.close();
+}
+
 // 20a. v36: the tour. A new organizer is offered "סיור קצר?" once (after the welcome sheet); the steps
 // walk the home screen; never offered again; "סיור באפליקציה" in help replays it.
 {
@@ -2357,7 +2401,7 @@ if (SB_URL) {
 }
 
 // 21. "הזמנת חברים" on the players screen: logged out it asks to log in (with its own reason);
-// the group menu has the same single button. A new version shows one "רענון" bar.
+// the group menu has the same single button. A new version shows one "רענון" screen.
 {
   const ic = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const ip = await ic.newPage();
@@ -2374,7 +2418,7 @@ if (SB_URL) {
   assert((await ip.locator('.sheet').getByRole('button', { name: /הזמנת חברים/ }).count()) === 1, 'invite: one button in the group menu');
   assert((await ip.locator('.sheet').getByRole('button', { name: /הזמנת מארגן|סנכרון בין טלפונים/ }).count()) === 0, 'invite: old buttons gone');
   await ip.evaluate(() => window.dispatchEvent(new Event('kochot:update-ready')));
-  await ip.locator('.update-bar').getByRole('button', { name: 'רענון' }).waitFor({ timeout: 3000 }).catch(() => errors.push('update: a reload bar when a new version is ready'));
+  await ip.locator('.update-gate').getByRole('button', { name: 'רענון' }).waitFor({ timeout: 3000 }).catch(() => errors.push('update: a reload screen when a new version is ready'));
   await ic.close();
 }
 
@@ -2820,6 +2864,94 @@ if (SB_URL) {
   assert(!(await card.count()), 'review: the card is back after a reload');
   console.log(`review: card after the evening, ${votes.length} votes sent, "אחר כך" hides it`);
   await rctx.close();
+}
+
+// 23e. A reload for a new version keeps tonight (v39). A player makes teams (and changes tonight's
+// length), re-rolls and swaps two players by hand → reload → the same teams → "יש גרסה חדשה" covers the app (nothing behind it takes a tap,
+// Escape and back don't close it) → "רענון" → still the same teams → he starts, the clock runs → a new
+// version again → "רענון" → the same match, the clock still running. A re-roll drops the swap.
+if (SB_URL) {
+  const { ctx: uctx, page: up, db } = await playerContext(browser, { me: 'p3', canRate: false, live: false });
+  up.on('pageerror', (e) => errors.push(`update reload: ${e.message}`));
+  const teamsNow = () => up.locator('.team-grid .team').evaluateAll((cs) => cs.map((c) => [...c.querySelectorAll('.member .name')].map((x) => x.textContent).join(',')));
+  const gate = up.locator('.update-gate');
+  const update = async (what) => {
+    await up.evaluate(() => window.dispatchEvent(new Event('kochot:update-ready')));
+    await gate.waitFor({ timeout: 3000 }).catch(() => errors.push(`update reload: no update screen (${what})`));
+    assert((await gate.getByRole('button').count()) === 1, `update reload: one button only (${what})`);
+    // Whatever is behind it can't be tapped: the point in the middle of the screen belongs to the gate.
+    const covered = await up.evaluate(() => {
+      const b = [...document.querySelectorAll('#root button')].find((x) => x.getBoundingClientRect().height > 0);
+      if (!b) return 'no button';
+      const r = b.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!top?.closest('.update-gate') && document.getElementById('root').inert;
+    });
+    assert(covered === true, `update reload: the app behind is tappable (${what}: ${covered})`);
+    await up.keyboard.press('Escape');
+    await up.goBack().catch(() => {});
+    await up.waitForTimeout(200);
+    assert(await gate.isVisible(), `update reload: Escape/back closed it (${what})`);
+    await gate.getByRole('button', { name: 'רענון' }).click();
+    await up.waitForLoadState('load');
+    await up.waitForTimeout(500);
+    assert(!(await gate.count()), `update reload: still there after the reload (${what})`);
+  };
+  await up.goto(base);
+  await up.getByText('אין ערב עכשיו').waitFor({ timeout: 10000 });
+  await up.getByRole('button', { name: 'ערב חדש' }).click();
+  await up.getByRole('button', { name: 'כולם' }).click();
+  for (const n of ['כפיר', 'ליאור', 'מתן']) await up.locator('.attend label', { hasText: n }).click();
+  await up.getByRole('radio', { name: '5' }).click();
+  await up.getByRole('button', { name: 'הגדרות הערב' }).click();
+  const minutes = up.getByRole('dialog').getByRole('group', { name: 'אורך משחק בדקות' });
+  for (let i = 0; i < 3; i++) await minutes.getByRole('button', { name: 'יותר' }).click();
+  await up.getByRole('dialog').getByRole('button', { name: 'אישור' }).click();
+  await up.getByRole('button', { name: 'עושים כוחות' }).click();
+  await up.locator('.team-grid .team').first().waitFor({ timeout: 5000 });
+  await up.getByRole('button', { name: 'הגרלה מחדש' }).click();
+  for (let i = 0; i < 50 && db.splits.length < 2; i++) await up.waitForTimeout(100);
+  await up.waitForTimeout(300);
+  // v39: a swap by hand is part of the draft.
+  const split2 = await teamsNow();
+  await up.locator('.team').nth(0).locator('.member').first().click();
+  await up.locator('.team').nth(1).locator('.member').first().click();
+  await up.waitForTimeout(200);
+  const before = await teamsNow();
+  assert(JSON.stringify(before) !== JSON.stringify(split2), 'update reload: the swap did not change the teams');
+  const stored = () => up.evaluate((g) => JSON.parse(localStorage.getItem(`kochot:new-evening:${g}`) ?? 'null'), GID);
+  assert((await stored())?.teams?.edited?.assignment?.length === 10, `update reload: the swap is not in the draft ${JSON.stringify((await stored())?.teams?.edited)}`);
+  await up.reload();
+  await up.locator('.team-grid .team').first().waitFor({ timeout: 10000 }).catch(() => errors.push('update reload: the teams are gone after a reload'));
+  assert(JSON.stringify(await teamsNow()) === JSON.stringify(before), `update reload: other teams after a reload ${JSON.stringify(await teamsNow())} vs ${JSON.stringify(before)}`);
+  await update('teams');
+  await up.locator('.team-grid .team').first().waitFor({ timeout: 10000 }).catch(() => errors.push('update reload: the teams are gone after "רענון"'));
+  assert(JSON.stringify(await teamsNow()) === JSON.stringify(before), 'update reload: other teams after "רענון"');
+  assert(!(await up.locator('.team .team-sub', { hasText: 'כוח' }).count()), 'update reload: totals shown for the swapped teams after reload');
+  // A re-roll after the reload still knows what was shown (seed + both splits).
+  await up.getByRole('button', { name: 'הגרלה מחדש' }).click();
+  for (let i = 0; i < 50 && db.splits.length < 3; i++) await up.waitForTimeout(100);
+  assert(db.splits[2]?.req.shown?.length === 2 && db.splits[2].req.seed === db.splits[0].body.seed, `update reload: re-roll after reload ${JSON.stringify(db.splits[2]?.req)}`);
+  assert(db.splits[2]?.req.rules?.matchMinutes === 10, `update reload: tonight's length lost ${JSON.stringify(db.splits[2]?.req.rules)}`);
+  await up.waitForTimeout(300);
+  assert((await stored())?.teams && !(await stored()).teams.edited, 'update reload: the re-roll kept the old swap in the draft');
+  await up.getByRole('button', { name: 'התחלת משחק' }).click();
+  await up.locator('.clock-ctrl').waitFor({ timeout: 5000 });
+  assert((await up.evaluate((g) => localStorage.getItem(`kochot:new-evening:${g}`), GID)) === null, 'update reload: the draft stays after the start');
+  await up.getByRole('button', { name: /התחלה/ }).click();
+  await up.getByRole('button', { name: '+ גול' }).first().click();
+  await up.locator('.sheet .pick-list button').first().click();
+  await up.waitForTimeout(1200);
+  const clock1 = await up.locator('.clock').first().textContent();
+  await update('match');
+  await up.locator('.clock-ctrl').waitFor({ timeout: 10000 }).catch(() => errors.push('update reload: the match is gone after "רענון"'));
+  await up.waitForTimeout(1200);
+  const clock2 = await up.locator('.clock').first().textContent();
+  const score = (await up.locator('.goals').allTextContents()).join('|');
+  assert(clock2 && clock2 !== clock1, `update reload: the clock stopped (${clock1} → ${clock2})`);
+  assert(/1/.test(score), `update reload: the goal is gone (${score})`);
+  console.log(`update reload: teams (with a swap) kept over 2 reloads, blocking screen, match clock ${clock1} → ${clock2}`);
+  await uctx.close();
 }
 
 // 24. The same login on a second phone, and an organizer is "me" in his group (v21). A fresh phone

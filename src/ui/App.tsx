@@ -30,6 +30,7 @@ import { TeamsScreen } from './TeamsScreen';
 import { CardViewer } from '../card/CardViewer';
 import { CardsButton } from '../card/CardsButton';
 import { TourHost } from './Tour';
+import { UpdateGate } from './UpdateGate';
 
 export type Route = 'home' | 'teams' | 'match' | 'players' | 'settings' | 'history' | 'evening' | 'help' | 'rate' | 'claim' | 'me';
 const ROUTES: Route[] = ['home', 'teams', 'match', 'players', 'settings', 'history', 'evening', 'help', 'rate', 'claim', 'me'];
@@ -104,13 +105,6 @@ export function App() {
   const [param, setParam] = useState(() => parseHash().param);
   const [lab, setLab] = useState(() => location.hash === CARD_LAB);
   const [toast, setToast] = useState<string | null>(null);
-  // A new version is ready (main.tsx): one quiet bar with a reload button.
-  const [updateReady, setUpdateReady] = useState(false);
-  useEffect(() => {
-    const on = () => setUpdateReady(true);
-    window.addEventListener('kochot:update-ready', on);
-    return () => window.removeEventListener('kochot:update-ready', on);
-  }, []);
   const [incoming, setIncoming] = useState<Backup | null>(null);
   const timer = useRef<number>(undefined);
   useRecordUse(state.players.length > 0);
@@ -361,14 +355,7 @@ export function App() {
       )}
       {groupsOpen && <GroupsSheet onClose={() => setGroupsOpen(false)} />}
       {sync.loginReason && <AccountSheet reason={sync.loginReason} onClose={sync.closeLogin} />}
-      {updateReady && (
-        <div className="update-bar" role="status">
-          <span>יש גרסה חדשה</span>
-          <button type="button" className="text-btn" onClick={() => location.reload()}>
-            רענון
-          </button>
-        </div>
-      )}
+      <UpdateGate />
       <Toast message={toast} />
       </CardViewer>
     </UiCtx.Provider>

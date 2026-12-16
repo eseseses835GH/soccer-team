@@ -18,6 +18,7 @@ import { OrganizerSync } from './OrganizerSync';
 import { adoptionPlan, selfClaimTargets } from './myGroups';
 import { isPlayerGroup, joinPlan, publicKey, runsOrganizerSync } from './playerGroup';
 import { SyncError, getClient, hasStoredAuth, redirectUrl, remoteApi, syncConfigured } from './supabase';
+import { onBeforeReload } from './beforeReload';
 
 export type SyncStatus = 'local' | 'signedOut' | 'syncing' | 'pending' | 'synced' | 'offline' | 'error' | 'gone';
 
@@ -190,6 +191,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [sayOnce]);
+
+  // A new version reloads the app: a round that waits for its debounce goes now (beforeReload.ts).
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => onBeforeReload(() => (statusRef.current === 'pending' ? runSync() : undefined)), [runSync]);
 
   const schedule = useCallback(
     (ms: number) => {

@@ -31,7 +31,8 @@ createRoot(document.getElementById('root')!).render(
 // Offline support at the pitch + "add to home screen" (also keeps iOS from evicting local data).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // A new version took over while this page runs old code (iOS keeps an installed app in memory):
-  // offer a reload instead of silently showing the old screens. Never reload by itself (a match may run).
+  // a screen that asks for "רענון" before anything else (ui/UpdateGate.tsx). The new worker is already
+  // active and in control (skipWaiting + clients.claim), so the reload loads the new version.
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController) window.dispatchEvent(new Event('kochot:update-ready'));

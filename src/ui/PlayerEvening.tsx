@@ -2,14 +2,15 @@
 // team, teams from the server (split-teams; this phone never gets a level), one total per team, then
 // he runs it like any runner. Same look as the organizer's main screen.
 import { Avatar } from '../photos/Avatar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keyOf, planFormat } from '../engine';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
 import { useRunner } from '../sync/RunnerProvider';
 import { resultFromSplit, splitApi, withRules, type SplitReply } from '../sync/splitRemote';
 import { useSync } from '../sync/SyncProvider';
 import { loadJSON, saveJSON } from '../state/storage';
-import { useStore } from '../state/store';
+import { localKV, useStore } from '../state/store';
+import { clearDraft, loadDraft, saveDraft, type EveningDraft } from '../sync/eveningDraft';
 import { useUi } from './App';
 import { planSentence, SIZES } from './HomeScreen';
 import { SwapTeams, useServerScore, type Sel } from './SwapTeams';
@@ -29,6 +30,23 @@ const pickKey = (gid: string) => `kochot:pick:${gid}`;
 
 /** The server's teams, then his swaps on them (v39). */
 type Teams = { reply: SplitReply; shown: number[][]; result: GameResult };
+type DraftTeams = NonNullable<EveningDraft['teams']>;
+
+/** A stored draft's teams: the server's split with his swaps (already checked by parseDraft) on top. */
+function fromDraft(d: DraftTeams | null): Teams | null {
+  if (!d) return null;
+  const result = resultFromSplit(d.reply, Date.now());
+  return { reply: d.reply, shown: d.shown, result: d.edited ? { ...result, ...d.edited } : result };
+}
+
+/** What the draft keeps: the edit only when it differs from the server's split (a re-roll replaces it). */
+function toDraft(t: Teams | null): DraftTeams | null {
+  if (!t) return null;
+  const { playerIds, subIds, assignment, gkOrder } = t.result;
+  const edited = { playerIds, subIds, assignment, gkOrder };
+  const same = JSON.stringify(edited) === JSON.stringify({ playerIds: t.reply.playerIds, subIds: t.reply.subIds, assignment: t.reply.assignment, gkOrder: t.reply.gkOrder });
+  return { reply: t.reply, shown: t.shown, ...(same ? {} : { edited }) };
+}
 
 export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   const { state } = useStore();
@@ -41,10 +59,13 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   const [size, setSize] = useState<number>(() => (SIZES.includes(saved?.size ?? 0) ? saved!.size! : 5));
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
-  const [teams, setTeams] = useState<Teams | null>(null);
+  // v39: teams (with his swaps) and tonight's rules survive a reload until "התחלת משחק" (PlayerHome opened the draft).
+  const [draft] = useState(() => loadDraft(localKV, gid));
+  const [teams, setTeams] = useState<Teams | null>(() => fromDraft(draft?.teams ?? null));
   const [guest, setGuest] = useState(false);
   // Tonight's match rules he changed (only those go to the server, on top of the group's).
-  const [tonight, setTonight] = useState<Partial<EveningRules>>({});
+  const [tonight, setTonight] = useState<Partial<EveningRules>>(draft?.tonight ?? {});
+  useEffect(() => saveDraft(localKV, gid, { tonight, teams: toDraft(teams) }), [gid, tonight, teams]);
   const [rulesOpen, setRulesOpen] = useState(false);
   /** v39: tap-to-swap on the teams before "התחלת משחק"; the score comes from the server. */
   const [sel, setSel] = useState<Sel>(null);
@@ -101,6 +122,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     const start = () => {
       const now = Date.now();
       runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result: { ...result, createdAt: now }, match: null, dayAt: now });
+      clearDraft(localKV, gid);
       onClose();
     };
     return (

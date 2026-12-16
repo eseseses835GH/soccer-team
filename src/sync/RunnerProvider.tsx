@@ -10,6 +10,7 @@ import { usePlayerGroup } from './PlayerGroupProvider';
 import { createRunner, type Runner } from './runner';
 import type { SyncError } from './supabase';
 import { useSync } from './SyncProvider';
+import { onBeforeReload } from './beforeReload';
 
 interface RunnerCtx {
   /** The evening this phone runs (null = it only watches). */
@@ -68,7 +69,9 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
     r.seen(liveRef.current);
     const online = () => void r.flush();
     window.addEventListener('online', online);
+    const offReload = onBeforeReload(() => r.flush());
     return () => {
+      offReload();
       window.removeEventListener('online', online);
       r.dispose();
       runner.current = null;
