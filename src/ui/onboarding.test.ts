@@ -1,27 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { availableSteps, bubbleAt, NEW_GROUP_MS, ORG_STEPS, PLAYER_STEPS, shouldInviteCard, shouldOfferTour, spotBox, type CardInviteContext, type TourOfferContext } from './onboarding';
+import { availableSteps, holeBox, NEW_GROUP_MS, ORG_STEPS, PLAYER_STEPS, placeNote, shouldInviteCard, shouldRunPlayerTour, type CardInviteContext } from './onboarding';
 
-const org: TourOfferContext = { kind: 'org', seen: false, matchOn: false, players: 12, uses: 1, groupAge: 0 };
-const player: TourOfferContext = { kind: 'player', seen: false, matchOn: false, players: 0, uses: 0, groupAge: 60_000 };
-
-describe('shouldOfferTour', () => {
-  it('a new organizer with a roster, once', () => {
-    expect(shouldOfferTour(org)).toBe(true);
-    expect(shouldOfferTour({ ...org, uses: 0 })).toBe(true);
-    expect(shouldOfferTour({ ...org, seen: true })).toBe(false);
+describe('shouldRunPlayerTour', () => {
+  const p = { seen: false, matchOn: false, groupAge: 60_000 };
+  it('a player in a group he just got, once', () => {
+    expect(shouldRunPlayerTour(p)).toBe(true);
+    expect(shouldRunPlayerTour({ ...p, seen: true })).toBe(false);
   });
-  it('not on an empty roster (the welcome sheet is there) nor for someone who used the app before', () => {
-    expect(shouldOfferTour({ ...org, players: 0 })).toBe(false);
-    expect(shouldOfferTour({ ...org, uses: 2 })).toBe(false);
-  });
-  it('a player in a group he just got, not an old one', () => {
-    expect(shouldOfferTour(player)).toBe(true);
-    expect(shouldOfferTour({ ...player, groupAge: NEW_GROUP_MS + 1 })).toBe(false);
-    expect(shouldOfferTour({ ...player, seen: true })).toBe(false);
-  });
-  it('never during a match', () => {
-    expect(shouldOfferTour({ ...org, matchOn: true })).toBe(false);
-    expect(shouldOfferTour({ ...player, matchOn: true })).toBe(false);
+  it('not an old group, never during a match', () => {
+    expect(shouldRunPlayerTour({ ...p, groupAge: NEW_GROUP_MS + 1 })).toBe(false);
+    expect(shouldRunPlayerTour({ ...p, matchOn: true })).toBe(false);
   });
 });
 
@@ -44,34 +32,55 @@ describe('shouldInviteCard', () => {
 });
 
 describe('steps', () => {
-  it('keeps only the steps on the page, in order', () => {
-    const on = new Set(['attend', 'split', 'group']);
-    expect(availableSteps(ORG_STEPS, (t) => on.has(t)).map((s) => s.target)).toEqual(['attend', 'split', 'group']);
-    expect(availableSteps(PLAYER_STEPS, () => false)).toEqual([]);
+  it('the organizer tour walks home → teams → match → home', () => {
+    expect(ORG_STEPS.map((s) => s.route)).toEqual(['home', 'home', 'home', 'teams', 'teams', 'match', 'home']);
+    expect(ORG_STEPS[ORG_STEPS.length - 1].sel).toContain('[data-tour="players"]');
   });
-  it('short lines, unique targets', () => {
-    for (const steps of [ORG_STEPS, PLAYER_STEPS]) {
-      expect(new Set(steps.map((s) => s.target)).size).toBe(steps.length);
-      for (const s of steps) expect(s.text.length).toBeLessThanOrEqual(40);
+  it('keeps only the steps on the page, in order', () => {
+    const on = new Set(['[data-tour="tonight"]', '[data-tour="me"]']);
+    expect(availableSteps(PLAYER_STEPS, (s) => on.has(s)).map((s) => s.sel![0])).toEqual(['[data-tour="tonight"]', '[data-tour="me"]']);
+    expect(availableSteps([{ route: 'home', text: 'x' }], () => false)).toHaveLength(1);
+  });
+  it('short notes: at most two lines', () => {
+    for (const s of [...ORG_STEPS, ...PLAYER_STEPS]) {
+      const lines = s.text.split('\n');
+      expect(lines.length).toBeLessThanOrEqual(2);
+      for (const l of lines) expect(l.length).toBeLessThanOrEqual(24);
     }
   });
 });
 
 describe('placement', () => {
-  it('the spotlight stays on screen and at most 45% high', () => {
-    const b = spotBox({ top: -50, left: -10, width: 500, height: 2000 }, 360, 800);
-    expect(b.top).toBeGreaterThanOrEqual(0);
-    expect(b.left).toBeGreaterThanOrEqual(0);
-    expect(b.left + b.width).toBeLessThanOrEqual(360);
-    expect(b.height).toBeLessThanOrEqual(800 * 0.45);
+  it('the hole wraps every target, stays on screen and at most 55% high', () => {
+    const b = holeBox(
+      [
+        { top: 100, left: 20, width: 50, height: 40 },
+        { top: 300, left: 200, width: 100, height: 60 },
+      ],
+      360,
+      800,
+    )!;
+    expect(b).toEqual({ x: 12, y: 92, w: 296, h: 276 });
+    const tall = holeBox([{ top: -50, left: -10, width: 500, height: 2000 }], 360, 800)!;
+    expect(tall.y).toBeGreaterThanOrEqual(0);
+    expect(tall.x + tall.w).toBeLessThanOrEqual(360);
+    expect(tall.h).toBeLessThanOrEqual(800 * 0.55);
+    expect(holeBox([], 360, 800)).toBeNull();
   });
-  it('the bubble fits a 360px phone, below or above the spot', () => {
-    const below = bubbleAt({ top: 10, left: 300, width: 44, height: 44 }, 360, 740, 110);
-    expect(below.left).toBeGreaterThanOrEqual(16);
-    expect(below.left + below.width).toBeLessThanOrEqual(344);
-    expect(below.top).toBe(66);
-    const above = bubbleAt({ top: 640, left: 20, width: 320, height: 60 }, 360, 740, 110);
-    expect(above.top).toBe(640 - 12 - 110);
-    expect(above.left).toBe(30); // centred on the spot
+  it('the note goes on the roomier side with an arrow, and stays on a small phone', () => {
+    const top = placeNote({ x: 300, y: 10, w: 44, h: 44 }, 360, 640, 150);
+    expect(top.top).toBeGreaterThan(54);
+    expect(top.arrow).toMatch(/^M /);
+    const bottom = placeNote({ x: 20, y: 520, w: 320, h: 70 }, 360, 640, 150);
+    expect(bottom.top + 150).toBeLessThan(520);
+    expect(bottom.arrow).toMatch(/^M /);
+    // A hole that fills the screen: the note sits on it, kept inside, no arrow.
+    const full = placeNote({ x: 10, y: 20, w: 340, h: 600 }, 360, 640, 150);
+    expect(full.top).toBeGreaterThanOrEqual(10);
+    expect(full.top + 150).toBeLessThanOrEqual(630);
+    expect(full.arrow).toBeNull();
+  });
+  it('no target: a note in the middle', () => {
+    expect(placeNote(null, 360, 640, 140)).toEqual({ top: 250, arrow: null });
   });
 });

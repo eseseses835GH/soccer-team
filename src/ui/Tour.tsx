@@ -1,16 +1,15 @@
-// Coach marks over the home screen: dim the page, a spotlight around the real element, one short line.
-// Targets are `data-tour="…"` attributes; a step whose element isn't on the page is skipped.
+// The tour (v39), drawn over the real screens: each step opens its screen, the screen dims, the thing
+// being explained stays lit inside a dashed outline, and a handwritten note with an arrow points at it.
+// A step with no target is a note in the middle. Loaded only when a tour starts (with its font).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Icon } from './icons';
-import { availableSteps, bubbleAt, onTourStart, spotBox, stepsFor, takePendingTour, type Box, type TourKind, type TourStep } from './onboarding';
+import '@fontsource/amatic-sc/hebrew-700.css';
+import '@fontsource/amatic-sc/latin-700.css';
+import { findTargets, holeBox, placeNote, type Box, type TourRoute, type TourStep } from './onboarding';
 
-function findTarget(t: string): HTMLElement | null {
-  const el = document.querySelector<HTMLElement>(`[data-tour="${t}"]`);
-  if (!el || !el.getClientRects().length) return null;
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? el : null;
-}
+export type TourEnd = 'done' | 'skip' | 'away';
+
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** In the sticky top bar or the fixed bottom dock: scrolling won't move it. */
 function pinned(el: HTMLElement): boolean {
@@ -21,145 +20,205 @@ function pinned(el: HTMLElement): boolean {
   return false;
 }
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** Bring the element into the middle of the screen (a tall one: its top under the top bar). */
-function bringIntoView(el: HTMLElement) {
-  if (pinned(el)) return;
-  const r = el.getBoundingClientRect();
+/** Bring the targets to the middle of the screen (a tall one: its top under the top bar). Returns: it scrolled. */
+function bringIntoView(els: HTMLElement[]): boolean {
+  const free = els.filter((e) => !pinned(e));
+  if (!free.length) return false;
+  const rs = free.map((e) => e.getBoundingClientRect());
+  const top = Math.min(...rs.map((r) => r.top));
+  const bottom = Math.max(...rs.map((r) => r.bottom));
   const vh = window.innerHeight;
-  if (r.top >= 70 && r.bottom <= vh - 150) return;
-  const tall = r.height > vh * 0.45;
-  const top = window.scrollY + r.top - (tall ? 90 : (vh - r.height) / 2);
-  window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (top >= 70 && bottom <= vh - 170) return false;
+  const h = bottom - top;
+  const to = window.scrollY + top - (h > vh * 0.45 ? 80 : (vh - h) / 2);
+  window.scrollTo({ top: Math.max(0, to), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  return true;
 }
 
-/** Starts when asked (the offer's "יאללה", help's "סיור באפליקציה"); lives on the home screen. */
-export function TourHost({ kind }: { kind: TourKind }) {
-  const [steps, setSteps] = useState<TourStep[] | null>(null);
-  useEffect(() => {
-    let timer = 0;
-    const begin = (tries = 0) => {
-      window.clearTimeout(timer);
-      // Let the home screen paint (a player's home may still be loading).
-      timer = window.setTimeout(() => {
-        const s = availableSteps(stepsFor(kind), (t) => !!findTarget(t));
-        if (s.length >= 2 || (s.length && tries >= 8)) setSteps(s);
-        else if (tries < 8) begin(tries + 1);
-      }, 120);
-    };
-    if (takePendingTour()) begin();
-    const off = onTourStart(() => {
-      takePendingTour();
-      begin();
-    });
-    return () => {
-      off();
-      window.clearTimeout(timer);
-    };
-  }, [kind]);
-  if (!steps) return null;
-  return <Tour steps={steps} onClose={() => setSteps(null)} />;
-}
-
-function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => void }) {
+export default function Tour({
+  steps,
+  show,
+  prepare,
+  onEnd,
+}: {
+  steps: TourStep[];
+  /** Open a screen (no history entry). */
+  show: (r: TourRoute) => void;
+  /** Make what the step needs exist first (the demo's teams / match). */
+  prepare?: (needs: NonNullable<TourStep['needs']>) => Promise<void>;
+  onEnd: (how: TourEnd) => void;
+}) {
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
+  const [placed, setPlaced] = useState(false);
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [ready, setReady] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  const xRef = useRef<HTMLButtonElement>(null);
-  const bubbleRef = useRef<HTMLDivElement>(null);
-  const [bubbleH, setBubbleH] = useState(110);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const step = steps[i];
+  const [cardH, setCardH] = useState(0);
+  const dir = useRef(1);
+  const targets = useRef<HTMLElement[] | null>(null);
+  const live = useRef({ show, prepare, onEnd });
+  live.current = { show, prepare, onEnd };
+  const st = steps[i];
   const last = i === steps.length - 1;
 
+  const measure = () => {
+    setSize({ w: window.innerWidth, h: window.innerHeight });
+    const els = targets.current;
+    setBox(els ? holeBox(els.map((e) => e.getBoundingClientRect()), window.innerWidth, window.innerHeight) : null);
+  };
+
+  // Open the step's screen, find and bring in its target, then measure it.
   useLayoutEffect(() => {
-    const el = findTarget(step.target);
-    if (!el) {
-      // Gone since the tour started: skip it.
-      if (last) close.current();
-      else setI((x) => x + 1);
-      return;
-    }
-    bringIntoView(el);
-    let raf = 0;
-    const measure = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        setSize({ w: window.innerWidth, h: window.innerHeight });
-        setBox(spotBox(r, window.innerWidth, window.innerHeight));
-      });
+    let off = false;
+    setPlaced(false);
+    setReady(false);
+    targets.current = null;
+    // The button wakes up after a moment, so the note gets read before "next".
+    const t = setTimeout(() => setReady(true), 1000);
+    void (async () => {
+      if (st.needs) await live.current.prepare?.(st.needs);
+      if (off) return;
+      live.current.show(st.route);
+      let els: HTMLElement[] | null = null;
+      if (st.sel) {
+        for (let k = 0; k < 15 && !off; k++) {
+          await wait(k ? 100 : 60);
+          els = findTargets(st.sel);
+          if (els) break;
+        }
+        if (off) return;
+        if (!els) {
+          // Not on this screen after all: on to the next one (or back).
+          const n = i + dir.current;
+          if (n >= 0 && n < steps.length) setI(n);
+          else live.current.onEnd(n < 0 ? 'skip' : 'done');
+          return;
+        }
+        if (bringIntoView(els)) await wait(reducedMotion() ? 30 : 450);
+        if (off) return;
+      }
+      targets.current = els;
+      measure();
+      setPlaced(true);
+    })();
+    return () => {
+      off = true;
+      clearTimeout(t);
     };
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    };
+    window.addEventListener('resize', on);
+    window.addEventListener('scroll', on, true);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
+      window.removeEventListener('resize', on);
+      window.removeEventListener('scroll', on, true);
     };
-  }, [step, last]);
+  }, []);
 
+  // The note's real height, so it fits any screen (small phones included).
   useLayoutEffect(() => {
-    if (bubbleRef.current) setBubbleH(bubbleRef.current.offsetHeight);
-  }, [box, i]);
+    const h = card.current?.offsetHeight ?? 0;
+    if (h !== cardH) setCardH(h);
+  });
 
-  // Once the bubble is placed (hidden until then, and a hidden button can't take focus).
-  const placed = !!box;
   useEffect(() => {
     if (placed) nextRef.current?.focus({ preventScroll: true });
-  }, [i, placed]);
+  }, [placed, i]);
 
+  // Escape skips; Tab stays in the note; the phone's back button leaves the tour where it lands.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current();
+      if (e.key === 'Escape') live.current.onEnd('skip');
       if (e.key === 'Tab') {
-        // Two buttons: keep the focus inside.
+        const bs = Array.from(card.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+        if (!bs.length) return;
         e.preventDefault();
-        (document.activeElement === nextRef.current ? xRef.current : nextRef.current)?.focus();
+        const at = bs.indexOf(document.activeElement as HTMLButtonElement);
+        bs[(at + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
       }
     };
+    const onPop = () => live.current.onEnd('away');
     document.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onPop);
     return () => {
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onPop);
       prev?.focus?.({ preventScroll: true });
     };
   }, []);
 
-  const next = () => (last ? onClose() : setI(i + 1));
+  const go = (d: number) => {
+    dir.current = d;
+    setI(i + d);
+  };
+  const next = () => {
+    if (!ready) return;
+    if (last) onEnd('done');
+    else go(1);
+  };
 
-  const style: React.CSSProperties = box
-    ? bubbleAt(box, size.w, size.h, bubbleH)
-    : { width: Math.min(300, size.w - 32), visibility: 'hidden' };
+  const hole = placed ? box : null;
+  const note = placeNote(hole, size.w, size.h, cardH);
+  const radius = hole ? Math.min(16, hole.h / 2) : 0;
 
-  return createPortal(
-    <div className="tour">
-      {/* Taps outside the bubble do nothing. */}
-      <div className="tour-block" />
-      {box && <div className="tour-spot" style={{ top: box.top, left: box.left, width: box.width, height: box.height }} aria-hidden="true" />}
-      <div ref={bubbleRef} className="tour-bubble" role="dialog" aria-modal="true" aria-label={`סיור · ${i + 1} מתוך ${steps.length}`} aria-describedby="tour-text" style={style}>
-        <button ref={xRef} type="button" className="icon-btn tour-x" aria-label="סגירת הסיור" onClick={onClose}>
-          <Icon name="close" size={18} />
-        </button>
-        <p id="tour-text" className="tour-text">
-          {step.text}
+  return (
+    <div className="coach" role="dialog" aria-modal="true" aria-label={`סיור · ${i + 1} מתוך ${steps.length}`} aria-describedby="coach-note">
+      <svg className="coach-dim" width={size.w} height={size.h} aria-hidden="true">
+        <defs>
+          <mask id="coach-hole">
+            <rect width="100%" height="100%" fill="white" />
+            {hole && <rect x={hole.x} y={hole.y} width={hole.w} height={hole.h} rx={radius} fill="black" />}
+          </mask>
+          <marker id="coach-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M1 1 L7 5 L1 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </marker>
+        </defs>
+        <rect width="100%" height="100%" mask="url(#coach-hole)" className="coach-shade" />
+        {hole && <rect key={i} className="coach-ring" x={hole.x} y={hole.y} width={hole.w} height={hole.h} rx={radius} />}
+        {hole && note.arrow && <path key={`a${i}`} className="coach-arrow" d={note.arrow} markerEnd="url(#coach-head)" />}
+      </svg>
+      <div key={`n${i}`} ref={card} className="coach-box" style={{ top: note.top, visibility: placed && cardH ? undefined : 'hidden' }}>
+        {i > 0 && (
+          <div className="coach-top">
+            <button type="button" className="coach-skip" onClick={() => onEnd('skip')}>
+              דלג על הסיור
+            </button>
+          </div>
+        )}
+        <p id="coach-note" className="coach-note">
+          {st.text}
         </p>
-        <div className="tour-foot">
-          <span className="tour-dots" aria-hidden="true">
-            {steps.map((s, k) => (
-              <i key={s.target} className={k === i ? 'on' : ''} />
+        <div className="coach-bar">
+          {/* First step: skip sits here; after that this spot goes back a step, and skip moves to the top. */}
+          {i === 0 ? (
+            <button type="button" className="coach-skip" onClick={() => onEnd('skip')}>
+              דלג
+            </button>
+          ) : (
+            <button type="button" className="coach-back" onClick={() => go(-1)}>
+              חזרה
+            </button>
+          )}
+          <span className="coach-dots" aria-hidden="true">
+            {steps.map((_, k) => (
+              <i key={k} className={k === i ? 'on' : ''} />
             ))}
           </span>
-          <button ref={nextRef} type="button" className="btn btn-primary btn-small" onClick={next}>
-            {last ? 'סיימתי' : 'הבא'}
+          <button ref={nextRef} type="button" className={`coach-next ${ready ? '' : 'wait'}`} aria-disabled={!ready} onClick={next}>
+            {last ? 'יאללה, מתחילים' : 'הבנתי'}
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }

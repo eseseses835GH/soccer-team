@@ -35,8 +35,21 @@ export interface LiveControlApi {
   ensureRunner(): Promise<TakeResult>;
 }
 const ok = async (): Promise<TakeResult> => 'ok';
-const ControlCtx = createContext<LiveControlApi>({ viewer: null, takeBack: ok, ensureRunner: ok });
+const NO_CONTROL: LiveControlApi = { viewer: null, takeBack: ok, ensureRunner: ok };
+const ControlCtx = createContext<LiveControlApi>(NO_CONTROL);
 export const useLiveControl = () => useContext(ControlCtx);
+const NO_VOTES: VotesApi = { rows: [], refresh: () => {} };
+
+/** The tour's demo group (v39): nothing live and no votes, whatever the real group has. Same tree either way. */
+export function QuietSync({ on, children }: { on: boolean; children: ReactNode }) {
+  const control = useContext(ControlCtx);
+  const votes = useContext(VotesCtx);
+  return (
+    <ControlCtx.Provider value={on ? NO_CONTROL : control}>
+      <VotesCtx.Provider value={on ? NO_VOTES : votes}>{children}</VotesCtx.Provider>
+    </ControlCtx.Provider>
+  );
+}
 
 export function OrganizerSync({ children }: { children: ReactNode }) {
   const sync = useSync();

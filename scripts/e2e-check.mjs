@@ -2076,8 +2076,9 @@ if (SB_URL) {
   const sheet = wp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ });
   assert(await sheet.isVisible(), 'welcome: shown on the first visit');
   assert((await sheet.locator('.welcome-steps li').count()) === 3, 'welcome: three steps');
-  await sheet.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  assert((await wp.locator('ul.attend li').count()) > 0, 'welcome: the sample squad loads from the sheet');
+  assert(await sheet.getByRole('button', { name: 'סיור קצר' }).isVisible(), 'welcome: "סיור קצר" is offered');
+  await sheet.getByRole('button', { name: 'בואו נתחיל' }).click();
+  assert(await wp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'welcome: "בואו נתחיל" opens the paste sheet');
   await wp.evaluate(() => {
     const k = Object.keys(localStorage).filter((x) => x.startsWith('kochot:group'));
     k.forEach((x) => localStorage.removeItem(x));
@@ -2127,63 +2128,133 @@ if (SB_URL) {
   assert((await sp.locator('ul.attend input:checked').count()) === 10, 'start: all 10 ticked for tonight');
   assert(await sp.getByRole('radiogroup', { name: 'כמה בקבוצה' }).isVisible(), 'start: the team size picker is on the home screen');
   await sp.waitForTimeout(300);
-  assert(!(await sp.locator('.tour-offer').count()), 'start: no "סיור קצר?" on top of the fresh start');
+  assert(!(await sp.locator('.coach').count()), 'start: no tour on top of the fresh start');
   await sp.getByRole('button', { name: 'עושים כוחות' }).click();
   await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams'));
   assert((await sp.locator('.team').count()) >= 2, 'start: teams made');
   await sc.close();
 }
 
-// 20a. v36: the tour. A new organizer is offered "סיור קצר?" once (after the welcome sheet); the steps
-// walk the home screen; never offered again; "סיור באפליקציה" in help replays it.
+// 20a. v39: the tour across the screens. A fresh organizer → "סיור קצר" → a demo group with the sample
+// squad: home (list, size, split) → teams (the tour makes them: score, a player) → match → home (top bar).
+// "הבנתי" wakes up after a moment; taps outside do nothing. "יאללה, מתחילים" → his own empty group,
+// the demo gone, straight into the paste flow. Then with a roster: replay from help, skip from the
+// middle → back on help with his data untouched; Escape quits too.
 {
   const shots = process.env.TOUR_SHOTS;
-  const tc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, nudges: true });
+  const tc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1, welcome: true, nudges: true });
   const tp = await tc.newPage();
   tp.on('pageerror', (e) => errors.push(`tour: ${e.message}`));
+  const stored = () => tp.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('kochot:group')).map((k) => [k, localStorage.getItem(k)])));
   await tp.goto(base);
-  await tp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  const offer = tp.locator('.tour-offer');
-  await offer.waitFor({ timeout: 3000 }).catch(() => errors.push('tour: not offered to a new organizer'));
-  assert((await offer.getByRole('heading').textContent()) === 'סיור קצר?', 'tour: the offer text');
-  if (shots) await tp.screenshot({ path: `${shots}/tour-offer.png` });
-  await offer.getByRole('button', { name: 'יאללה' }).click();
-  const bubble = tp.getByRole('dialog', { name: /^סיור/ });
-  await bubble.waitFor({ timeout: 3000 }).catch(() => errors.push('tour: no bubble after יאללה'));
-  const label = await bubble.getAttribute('aria-label');
-  const total = Number(label?.match(/מתוך (\d+)/)?.[1]);
-  // A local group: no cards icon and no "הדף שלי", so attend, size, split, players, group.
-  assert(total === 5, `tour: organizer steps ${label}`);
-  await tp.waitForFunction(() => document.activeElement?.textContent === 'הבא', null, { timeout: 2000 }).catch(() => errors.push('tour: focus on הבא'));
+  const before = await stored();
+  await tp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'סיור קצר' }).click();
+  const coach = tp.getByRole('dialog', { name: /^סיור/ });
+  await coach.waitFor({ timeout: 5000 }).catch(() => errors.push('tour: no tour after "סיור קצר"'));
+  const next = tp.locator('.coach-next');
+  const stepNo = async () => Number((await coach.getAttribute('aria-label'))?.match(/^סיור · (\d+) מתוך/)?.[1]);
+  const total = Number((await coach.getAttribute('aria-label'))?.match(/מתוך (\d+)/)?.[1]);
+  assert(total === 7, `tour: organizer steps ${total}`);
+  // "הבנתי" waits a moment, so the note gets read (a tap right away does nothing).
+  assert(await tp.evaluate(() => document.querySelector('.coach-next').classList.contains('wait')), 'tour: "הבנתי" ready at once');
+  await tp.evaluate(() => document.querySelector('.coach-next').click());
+  assert((await stepNo()) === 1, 'tour: "הבנתי" moved on before the note could be read');
+  const routes = [];
   const texts = [];
   for (let i = 1; i <= total; i++) {
-    await tp.waitForTimeout(350);
-    texts.push(await bubble.locator('.tour-text').textContent());
-    const box = await bubble.boundingBox();
-    assert(box && box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, `tour: bubble ${i} off screen ${JSON.stringify(box)}`);
-    if (shots && (i === 1 || i === 3)) await tp.screenshot({ path: `${shots}/tour-step${i}.png` });
-    // Taps outside the bubble do nothing.
+    await tp.locator('.coach-next:not(.wait)').waitFor({ timeout: 8000 }).catch(() => errors.push(`tour: step ${i} never ready`));
+    await tp.locator('.coach-ring').waitFor({ timeout: 3000 }).catch(() => errors.push(`tour: step ${i} no outline`));
+    await tp.waitForTimeout(500);
+    routes.push(await tp.evaluate(() => location.hash.slice(1)));
+    texts.push(await tp.locator('.coach-note').textContent());
+    const box = await tp.locator('.coach-box').boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, `tour: note ${i} off screen ${JSON.stringify(box)}`);
     if (i === 1) {
-      await tp.mouse.click(200, 400);
-      assert((await bubble.getAttribute('aria-label')) === `סיור · 1 מתוך ${total}`, 'tour: a tap outside moved the tour');
+      assert(await tp.locator('.coach-box').getByRole('button', { name: 'דלג' }).isVisible(), 'tour: "דלג" on the first step');
+      assert((await tp.locator('.group-name-text').textContent()) === 'הקבוצה לדוגמה', 'tour: runs on the demo group');
+      await tp.mouse.click(200, 300);
+      assert((await stepNo()) === 1, 'tour: a tap outside moved the tour');
     }
-    await bubble.getByRole('button', { name: i === total ? 'סיימתי' : 'הבא' }).click();
+    if (i === 2) assert(await tp.getByRole('button', { name: 'דלג על הסיור' }).isVisible() && (await tp.getByRole('button', { name: 'חזרה' }).count()) === 1, 'tour: later steps have חזרה + דלג על הסיור');
+    if (i === 4) assert((await tp.locator('.team').count()) === 2, 'tour: the tour made the teams');
+    if (shots && [1, 4, 6, 7].includes(i)) await tp.screenshot({ path: `${shots}/tour-step${i}.png` });
+    if (i === 5) {
+      // Back a step and forward again.
+      await tp.locator('.coach-back').click();
+      await tp.locator('.coach-next:not(.wait)').waitFor({ timeout: 5000 });
+      assert((await stepNo()) === 4, 'tour: חזרה goes back a step');
+      await next.click();
+      await tp.locator('.coach-next:not(.wait)').waitFor({ timeout: 5000 });
+    }
+    assert((await next.textContent()) === (i === total ? 'יאללה, מתחילים' : 'הבנתי'), `tour: button on step ${i}`);
+    await next.click();
   }
-  assert(texts[0] === 'מסמנים מי הגיע היום' && texts[total - 1] === 'כאן מזמינים חברים ומחליפים קבוצה', `tour: steps ${JSON.stringify(texts)}`);
-  assert(!(await tp.locator('.tour').count()), 'tour: closed after סיימתי');
-  await tp.reload();
-  await tp.locator('ul.attend li').first().waitFor();
-  await tp.waitForTimeout(300);
-  assert(!(await tp.locator('.tour-offer').count()), 'tour: offered again after a reload');
-  // Replay from help; Escape quits.
+  assert(JSON.stringify(routes) === JSON.stringify(['home', 'home', 'home', 'teams', 'teams', 'match', 'home']), `tour: screens ${routes}`);
+  assert(texts[0] === 'מסמנים מי הגיע היום' && texts[total - 1].startsWith('כאן מוסיפים שחקנים'), `tour: notes ${JSON.stringify(texts)}`);
+  await coach.waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('tour: still open after "יאללה, מתחילים"'));
+  assert(await tp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'tour: ends in the paste flow on an empty roster');
+  if (shots) await tp.screenshot({ path: `${shots}/tour-end.png` });
+  assert((await tp.locator('.group-name-text').textContent()) === 'הקבוצה שלי', 'tour: back on his own group');
+  assert(JSON.stringify(await stored()) === JSON.stringify(before), 'tour: the demo touched the stored groups');
+  assert(await tp.evaluate(() => localStorage.getItem('kochot:tour:org') === 'true'), 'tour: remembered');
+  // With a roster of his own: replay from help, skip in the middle → back on help, data the same.
+  await tp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).getByRole('button', { name: 'סגירה' }).click();
+  await tp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+  await tp.locator('ul.attend li').first().click();
+  const mine = await stored();
   await tp.getByRole('button', { name: 'שאלות ותשובות' }).click();
   await tp.getByRole('button', { name: 'סיור באפליקציה' }).click();
-  await bubble.waitFor({ timeout: 3000 }).catch(() => errors.push('tour: no replay from help'));
-  assert((await bubble.locator('.tour-text').textContent()) === 'מסמנים מי הגיע היום', 'tour: replay starts at the first step');
+  await coach.waitFor({ timeout: 5000 }).catch(() => errors.push('tour: no replay from help'));
+  for (let i = 1; i <= 3; i++) {
+    await tp.locator('.coach-next:not(.wait)').waitFor({ timeout: 8000 });
+    await next.click();
+  }
+  await tp.locator('.coach-next:not(.wait)').waitFor({ timeout: 8000 });
+  assert((await stepNo()) === 4 && (await tp.evaluate(() => location.hash)) === '#teams', 'tour: replay reaches the teams');
+  await tp.getByRole('button', { name: 'דלג על הסיור' }).click();
+  await coach.waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('tour: skip did not close it'));
+  assert((await tp.evaluate(() => location.hash)) === '#help' && (await tp.locator('.topbar-title').textContent()) === 'שאלות ותשובות', 'tour: skip goes back to where he was (help)');
+  assert(!(await tp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).count()), 'tour: no paste flow with a roster');
+  assert(JSON.stringify(await stored()) === JSON.stringify(mine), 'tour: his roster changed by the tour');
+  await tp.getByRole('button', { name: 'חזרה' }).click();
+  assert(!(await tp.getByRole('button', { name: 'חזרה לקבוצות' }).count()) && (await tp.locator('ul.attend input:checked').count()) === 13, 'tour: his home as he left it, no demo teams');
+  await tp.getByRole('button', { name: 'שאלות ותשובות' }).click();
+  await tp.getByRole('button', { name: 'סיור באפליקציה' }).click();
+  await coach.waitFor({ timeout: 5000 });
   await tp.keyboard.press('Escape');
-  assert(!(await tp.locator('.tour').count()), 'tour: Escape quits');
-  console.log(`tour: ${total} organizer steps, offered once, replay from help`);
+  await coach.waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('tour: Escape did not quit'));
+  console.log(`tour: ${total} organizer steps across ${[...new Set(routes)].join('/')}, demo gone, paste flow, skip, replay`);
   await tc.close();
+}
+
+// 20a1. v39: a player's first visit to a group he just got (no match on): the short tour of his home, by
+// itself, once.
+if (SB_URL) {
+  const shots = process.env.TOUR_SHOTS;
+  const { ctx: pc, page: pp } = await playerContext(browser, { me: 'p3', live: false, nudges: true });
+  pp.on('pageerror', (e) => errors.push(`player tour: ${e.message}`));
+  await pp.goto(base);
+  const coach = pp.getByRole('dialog', { name: /^סיור/ });
+  await coach.waitFor({ timeout: 10000 }).catch(() => errors.push('player tour: not started on the first visit'));
+  const total = Number((await coach.getAttribute('aria-label'))?.match(/מתוך (\d+)/)?.[1]);
+  assert(total >= 2 && total <= 4, `player tour: ${total} steps`);
+  const texts = [];
+  for (let i = 1; i <= total; i++) {
+    await pp.locator('.coach-next:not(.wait)').waitFor({ timeout: 8000 });
+    await pp.waitForTimeout(400);
+    texts.push(await pp.locator('.coach-note').textContent());
+    if (shots && i === 2) await pp.screenshot({ path: `${shots}/tour-player.png` });
+    await pp.locator('.coach-next').click();
+  }
+  assert(texts[0].startsWith('כאן רואים את הערב'), `player tour: notes ${JSON.stringify(texts)}`);
+  await coach.waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('player tour: still open'));
+  assert(!(await pp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).count()), 'player tour: no paste flow for a player');
+  await pp.reload();
+  await pp.locator('[data-tour="tonight"]').waitFor({ timeout: 10000 });
+  await pp.waitForTimeout(800);
+  assert(!(await coach.count()), 'player tour: again after a reload');
+  console.log(`player tour: ${total} steps, once`);
+  await pc.close();
 }
 
 // 20a2. v36: a player with a claimed player and no photo: "עצבו את הקלף שלכם" (once per group on this

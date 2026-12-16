@@ -1,6 +1,6 @@
-// The one-time prompts at the top of a home screen: "סיור קצר?" for someone new, else (another
-// session) "עצבו את הקלף שלכם" for a claimed player without a photo. DECISIONS → v36.
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+// The one-time prompt at the top of a home screen: "עצבו את הקלף שלכם" for a claimed player without a
+// photo (not in a session that ran the tour). DECISIONS → v36. The tour itself: Tour.tsx (v39).
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CardPosition } from '../card/style';
 import { useLocalPhotos } from '../photos/Avatar';
 import { photoVersion, type CardStyle, type PhotoChange } from '../photos/photos';
@@ -8,17 +8,7 @@ import { meKey } from '../state/groups';
 import { localKV } from '../state/store';
 import { playersApi } from '../sync/players';
 import { useSync } from '../sync/SyncProvider';
-import {
-  answerCardInvite,
-  cardInviteAnswered,
-  markTourOffered,
-  shouldInviteCard,
-  shouldOfferTour,
-  startTour,
-  tourSeen,
-  tourThisSession,
-  type TourOfferContext,
-} from './onboarding';
+import { answerCardInvite, cardInviteAnswered, shouldInviteCard, tourThisSession } from './onboarding';
 
 const CardInvite = lazy(() => import('../card/CardInvite'));
 
@@ -30,7 +20,6 @@ export interface MyCard {
 
 /** Key it by the group id (the flags are per group). */
 export function Nudges({
-  tour,
   groupId,
   synced,
   me,
@@ -38,7 +27,6 @@ export function Nudges({
   notify,
   onPhoto,
 }: {
-  tour: Omit<TourOfferContext, 'seen' | 'matchOn'>;
   groupId: string;
   synced: boolean;
   me: MyCard | null;
@@ -46,15 +34,6 @@ export function Nudges({
   notify: (m: string) => void;
   onPhoto: (playerId: string, change: PhotoChange) => void;
 }) {
-  const [offer, setOffer] = useState(false);
-  const ok = shouldOfferTour({ ...tour, matchOn, seen: tourSeen(tour.kind) });
-  // Offered once: remembered as soon as it shows.
-  useLayoutEffect(() => {
-    if (!ok) return;
-    markTourOffered(tour.kind);
-    setOffer(true);
-  }, [ok, tour.kind]);
-
   useLocalPhotos();
   const [answered, setAnswered] = useState(() => cardInviteAnswered(groupId));
   const [making, setMaking] = useState(false);
@@ -69,27 +48,6 @@ export function Nudges({
       matchOn,
     });
 
-  if (offer)
-    return (
-      <aside className="nudge tour-offer" aria-labelledby="tour-offer-h">
-        <h2 id="tour-offer-h">סיור קצר?</h2>
-        <div className="nudge-actions">
-          <button
-            type="button"
-            className="btn btn-primary btn-small"
-            onClick={() => {
-              setOffer(false);
-              startTour();
-            }}
-          >
-            יאללה
-          </button>
-          <button type="button" className="text-btn" onClick={() => setOffer(false)}>
-            לא תודה
-          </button>
-        </div>
-      </aside>
-    );
   if (!invite || !me) return null;
   const answer = () => {
     answerCardInvite(groupId);

@@ -47,7 +47,6 @@ function Question({ item, open }: { item: HelpItem; open: boolean }) {
 
 /** "שאלות ותשובות". `focus` (from `#help/<id>`) opens that question and scrolls to it. */
 export function HelpScreen({ focus }: { focus: string }) {
-  const { go } = useUi();
   const [query, setQuery] = useState('');
   const sections = searchHelp(query);
   const searching = query.trim() !== '';
@@ -64,10 +63,7 @@ export function HelpScreen({ focus }: { focus: string }) {
       <button
         type="button"
         className="btn btn-quiet btn-block help-tour"
-        onClick={() => {
-          startTour();
-          go('home');
-        }}
+        onClick={startTour}
       >
         סיור באפליקציה
       </button>

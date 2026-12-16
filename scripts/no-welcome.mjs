@@ -1,8 +1,9 @@
 // Test helper: every new browser context starts with the first-visit "פעם ראשונה בכוחות?" sheet
 // already seen, so existing flows aren't covered by it. Pass `{ welcome: true }` to newContext to
 // get a truly fresh visitor. Same for the keeper-order sheet that opens by itself on the first
-// teams screen: `{ gkIntro: true }` keeps it. And the one-time home prompts (v36: "סיור קצר?" and
-// "עצבו את הקלף שלכם"): `{ nudges: true }` keeps them. The after-game review card (v37, "איך שיחקו
+// teams screen: `{ gkIntro: true }` keeps it. And the one-time things on a home screen (the player's
+// first-visit tour, v39, and "עצבו את הקלף שלכם", v36): `{ nudges: true }` keeps them (the organizer's
+// tour only starts from the welcome or help). The after-game review card (v37, "איך שיחקו
 // הערב?") reads as put off for every evening unless `{ reviews: true }`.
 export function quietWelcome(browser) {
   const newContext = browser.newContext.bind(browser);

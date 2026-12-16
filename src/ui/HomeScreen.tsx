@@ -20,7 +20,7 @@ import { useLiveControl } from '../sync/OrganizerSync';
 import { runnerLine } from './LiveControl';
 import { KickArt } from './art';
 import { Nudges, useMyOrgPlayer } from './Nudges';
-import { cardInviteAnswered } from './onboarding';
+import { cardInviteAnswered, startTour } from './onboarding';
 import { cardScore, withPhotoChange } from '../photos/style';
 import { positionOf } from '../card/cardData';
 import { effectiveLevel } from '../state/form';
@@ -127,9 +127,9 @@ export function HomeScreen() {
             setWelcome(false);
             setStarting(true);
           }}
-          onSample={() => {
+          onTour={() => {
             setWelcome(false);
-            dispatch({ type: 'loadSample', now: now() });
+            startTour();
           }}
           onClose={() => setWelcome(false)}
         />
@@ -169,7 +169,6 @@ export function HomeScreen() {
       ) : (
         <Nudges
           key={current.id}
-          tour={{ kind: 'org', players: state.players.length, uses: install.flags.uses, groupAge: 0 }}
           groupId={current.id}
           synced={current.synced}
           me={mine ? { player: mine, score: cardScore(effectiveLevel(mine)), position: positionOf(mine) } : null}

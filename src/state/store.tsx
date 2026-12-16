@@ -178,6 +178,60 @@ export function StoreProvider({ children, kv = localKV }: { children: ReactNode;
   );
 }
 
+/** The tour's demo group (v39): never in the index, never saved, never synced. */
+export const DEMO_GROUP_ID = 'tour-demo';
+const DEMO_META: GroupMeta = { id: DEMO_GROUP_ID, name: 'הקבוצה לדוגמה', synced: false, createdAt: 0 };
+export const isDemoGroup = (id: string) => id === DEMO_GROUP_ID;
+
+/**
+ * Under the app (above the screens): while `demo` is set the screens see the demo group, held here in
+ * memory only; the real store, and the sync above it, never see it. Always the same providers, so
+ * nothing under it remounts when the tour starts or ends.
+ */
+export function DemoStore({ demo, children }: { demo: AppState | null; children: ReactNode }) {
+  const real = useStore();
+  const realGroups = useGroups();
+  const [root, setRoot] = useState<Root | null>(null);
+  const [from, setFrom] = useState<AppState | null>(null);
+  if (demo !== from) {
+    setFrom(demo);
+    setRoot(demo ? { gid: DEMO_GROUP_ID, app: demo } : null);
+  }
+  const rootRef = useRef(root);
+  rootRef.current = root;
+  const dispatch = useCallback((a: Action) => {
+    setRoot((r) => (r ? rootReducer(r, a) : r));
+    // For `latest()` right after a dispatch (async code, the tour).
+    if (rootRef.current) rootRef.current = rootReducer(rootRef.current, a);
+  }, []);
+  const groups = useMemo<GroupsApi | null>(() => {
+    if (!root) return null;
+    const index: GroupIndex = { v: 1, currentId: DEMO_GROUP_ID, groups: [DEMO_META] };
+    const none = () => {};
+    return {
+      index,
+      current: DEMO_META,
+      switchTo: none,
+      create: () => DEMO_GROUP_ID,
+      rename: none,
+      remove: none,
+      setMeta: none,
+      adopt: none,
+      setGroupState(id, update) {
+        if (id === DEMO_GROUP_ID) setRoot((r) => (r ? { ...r, app: update(r.app) } : r));
+      },
+      latest: () => rootRef.current ?? { gid: DEMO_GROUP_ID, app: root.app },
+      latestIndex: () => index,
+    };
+  }, [root ? 1 : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const value = useMemo(() => (root ? { state: root.app, dispatch } : real), [root, dispatch, real]);
+  return (
+    <GroupsCtx.Provider value={groups ?? realGroups}>
+      <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
+    </GroupsCtx.Provider>
+  );
+}
+
 /** The match screen on a state that isn't the open group's (a player running the match, sync/runner.ts). */
 export function LocalStore({ value, children }: { value: { state: AppState; dispatch: Dispatch<Action> }; children: ReactNode }) {
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

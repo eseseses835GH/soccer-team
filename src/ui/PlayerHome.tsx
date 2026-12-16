@@ -22,6 +22,7 @@ import { currentTeams } from '../state/shuffle';
 import { Avatar } from '../photos/Avatar';
 import { eveningOf } from '../state/evening';
 import { Nudges } from './Nudges';
+import { shouldRunPlayerTour, startTour, tourSeen } from './onboarding';
 import { ReviewCard } from './ReviewCard';
 import { positionOf } from '../card/cardData';
 import { withPhotoChange } from '../photos/style';
@@ -138,9 +139,9 @@ export function PlayerHome() {
   const me = myId ? pg.pub.players.find((p) => p.id === myId) : undefined;
   return (
     <section className="player-home" aria-label="הערב">
+      <FirstVisitTour key={current.id} groupAge={Date.now() - current.createdAt} matchOn={!!live?.match} />
       <Nudges
         key={current.id}
-        tour={{ kind: 'player', players: 0, uses: 0, groupAge: Date.now() - current.createdAt }}
         groupId={current.id}
         synced={current.synced}
         // Players' phones: only the public score, never a level.
@@ -178,6 +179,15 @@ export function PlayerHome() {
       </div>
     </section>
   );
+}
+
+/** A player's first visit to a group he just got: the short tour of his home, once per phone (v39). */
+function FirstVisitTour({ groupAge, matchOn }: { groupAge: number; matchOn: boolean }) {
+  const go = shouldRunPlayerTour({ seen: tourSeen('player'), matchOn, groupAge });
+  useEffect(() => {
+    if (go) startTour();
+  }, [go]);
+  return null;
 }
 
 /** "Run it from my phone" under the live match, with who runs it now. */

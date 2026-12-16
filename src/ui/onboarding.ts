@@ -1,10 +1,10 @@
-// The guided tour (coach marks) and the "design your card" invite: when to offer them (pure) and the
-// per-phone flags. DECISIONS → "v36: tour + card invite".
+// The guided tour (v39, notes over the real screens) and the "design your card" invite: steps,
+// placement, when to show them (pure) and the per-phone flags. DECISIONS → "v39: a tour across the screens".
 import { loadJSON, saveJSON } from '../state/storage';
 
 export type TourKind = 'org' | 'player';
 
-/** Per phone: the tour was offered (or taken) once, separately for organizer and player. */
+/** Per phone: the tour ran (or was skipped) once, separately for organizer and player. */
 export const tourKey = (k: TourKind) => `kochot:tour:${k}`;
 /** Per phone and group: the card invite was answered ("לעצב" / "אחר כך"). */
 export const cardInviteKey = (gid: string) => `kochot:card-invite:${gid}`;
@@ -12,57 +12,61 @@ export const cardInviteKey = (gid: string) => `kochot:card-invite:${gid}`;
 /** A player group joined this recently on this phone counts as new (the player tour). */
 export const NEW_GROUP_MS = 3 * 864e5;
 
+export type TourRoute = 'home' | 'teams' | 'match';
+
 export interface TourStep {
-  /** `data-tour` of the element. */
-  target: string;
+  /** The screen it's on. */
+  route: TourRoute;
+  /** CSS selectors: the first visible match of each, outlined together. None: a note in the middle. */
+  sel?: string[];
   text: string;
+  /** Before the step shows (the organizer's demo): make the teams, start the match. */
+  needs?: 'teams' | 'match';
 }
 
+/** Organizer: on a demo group with the sample squad, across home → teams → match → home. */
 export const ORG_STEPS: TourStep[] = [
-  { target: 'attend', text: 'מסמנים מי הגיע היום' },
-  { target: 'size', text: 'כמה שחקנים בכל קבוצה' },
-  { target: 'split', text: 'לוחצים, ומקבלים קבוצות שוות' },
-  { target: 'players', text: 'כאן מוסיפים ועורכים שחקנים' },
-  { target: 'cards', text: 'הקלפים של כולם' },
-  { target: 'group', text: 'כאן מזמינים חברים ומחליפים קבוצה' },
+  { route: 'home', sel: ['ul.attend'], text: 'מסמנים מי הגיע היום' },
+  { route: 'home', sel: ['.size-row'], text: 'כמה שחקנים בכל קבוצה' },
+  { route: 'home', sel: ['[data-tour="split"]'], text: 'לוחצים ״עושים כוחות״\nומקבלים קבוצות' },
+  { route: 'teams', sel: ['.teams .score'], text: 'כמה הכוחות שווים\n(100 = מושלם)', needs: 'teams' },
+  { route: 'teams', sel: ['.team .member'], text: 'נוגעים בשחקן ואז באחר\nכדי להחליף ביניהם', needs: 'teams' },
+  { route: 'match', sel: ['.match .clock', '.match .pitch'], text: 'טיימר, גול,\nומנצחת נשארת', needs: 'match' },
+  { route: 'home', sel: ['[data-tour="players"]', '.topbar .help-btn'], text: 'כאן מוסיפים שחקנים,\nושאלות בעזרה' },
 ];
 
+/** Player: his home only; steps whose element isn't there are left out. */
 export const PLAYER_STEPS: TourStep[] = [
-  { target: 'tonight', text: 'כאן רואים את הערב ואת הקבוצות' },
-  { target: 'rate', text: 'מדרגים את החברים, בעילום שם' },
-  { target: 'cards', text: 'הקלפים של כולם' },
-  { target: 'me', text: 'הדף שלך. כאן מעצבים את הקלף שלך' },
+  { route: 'home', sel: ['[data-tour="tonight"]'], text: 'כאן רואים את הערב\nואת הקבוצות' },
+  { route: 'home', sel: ['[data-tour="rate"]'], text: 'מדרגים את החברים,\nבעילום שם' },
+  { route: 'home', sel: ['[data-tour="cards"]'], text: 'הקלפים של כולם' },
+  { route: 'home', sel: ['[data-tour="me"]'], text: 'כאן מעצבים\nאת הקלף שלך' },
 ];
 
 export const stepsFor = (k: TourKind) => (k === 'org' ? ORG_STEPS : PLAYER_STEPS);
 
-/** Only the steps whose element is on the page. */
-export function availableSteps(steps: TourStep[], has: (target: string) => boolean): TourStep[] {
-  return steps.filter((s) => has(s.target));
+/** Only the steps whose elements are on the page (a step with no target always stays). */
+export function availableSteps(steps: TourStep[], has: (sel: string) => boolean): TourStep[] {
+  return steps.filter((s) => !s.sel || s.sel.every(has));
 }
 
-export interface TourOfferContext {
-  kind: TourKind;
-  /** Offered before on this phone. */
-  seen: boolean;
-  /** An evening / match is on. */
-  matchOn: boolean;
-  /** Organizer: players in the roster (the empty roster has the welcome instead). */
-  players: number;
-  /** Organizer: separate uses of the app on this phone (`kochot:install`). */
-  uses: number;
-  /** Player: how long ago this phone got the group (ms). */
-  groupAge: number;
+/** The first visible element for each selector (all of them, or null). */
+export function findTargets(sel: string[]): HTMLElement[] | null {
+  const els: HTMLElement[] = [];
+  for (const s of sel) {
+    const el = Array.from(document.querySelectorAll<HTMLElement>(s)).find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    if (!el) return null;
+    els.push(el);
+  }
+  return els;
 }
 
-/**
- * Offer "סיור קצר?" once to someone new: an organizer on his first use with a roster (right after the
- * welcome sheet, or a fresh co-organizer), a player in a group he just joined.
- */
-export function shouldOfferTour(c: TourOfferContext): boolean {
-  if (c.seen || c.matchOn) return false;
-  if (c.kind === 'org') return c.players > 0 && c.uses <= 1;
-  return c.groupAge >= 0 && c.groupAge < NEW_GROUP_MS;
+/** A player in a group he just got, first time on this phone, not while a match is on. */
+export function shouldRunPlayerTour(c: { seen: boolean; matchOn: boolean; groupAge: number }): boolean {
+  return !c.seen && !c.matchOn && c.groupAge >= 0 && c.groupAge < NEW_GROUP_MS;
 }
 
 export interface CardInviteContext {
@@ -72,7 +76,7 @@ export interface CardInviteContext {
   hasPhoto: boolean;
   /** "לעצב" / "אחר כך" before, on this phone. */
   answered: boolean;
-  /** The tour was offered or taken in this session. */
+  /** The tour ran in this session. */
   tourSession: boolean;
   matchOn: boolean;
 }
@@ -81,35 +85,54 @@ export function shouldInviteCard(c: CardInviteContext): boolean {
   return c.synced && !!c.playerId && !c.hasPhoto && !c.answered && !c.tourSession && !c.matchOn;
 }
 
-const PAD = 6;
+// --- Placement ---
 
 export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const PAD = 8;
+
+/** The hole: the targets' boxes together, with air, kept on screen and at most 55% of its height. */
+export function holeBox(rects: { left: number; top: number; width: number; height: number }[], vw: number, vh: number): Box | null {
+  if (!rects.length) return null;
+  const top = Math.max(6, Math.min(...rects.map((r) => r.top)) - PAD);
+  const bottom = Math.min(vh - 6, Math.max(...rects.map((r) => r.top + r.height)) + PAD, top + vh * 0.55);
+  const left = Math.max(6, Math.min(...rects.map((r) => r.left)) - PAD);
+  const right = Math.min(vw - 6, Math.max(...rects.map((r) => r.left + r.width)) + PAD);
+  if (bottom <= top || right <= left) return null;
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+export interface NotePlace {
   top: number;
-  left: number;
-  width: number;
-  height: number;
+  /** The hand-drawn arrow from the note to the hole (none when the note had to sit on it). */
+  arrow: string | null;
 }
 
-/** The spotlight: the element's box with a little air, kept on screen and at most 45% of its height. */
-export function spotBox(r: Box, vw: number, vh: number): Box {
-  const top = Math.max(4, r.top - PAD);
-  const bottom = Math.min(vh - 4, r.top + r.height + PAD, top + vh * 0.45);
-  const left = Math.max(4, r.left - PAD);
-  const right = Math.min(vw - 4, r.left + r.width + PAD);
-  return { top, left, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
-}
-
-const GUTTER = 16;
-
-/** The bubble: under the spotlight when it fits, else above, else at the bottom; never off a narrow screen. */
-export function bubbleAt(box: Box, vw: number, vh: number, h: number): { left: number; top: number; width: number } {
-  const width = Math.min(300, vw - GUTTER * 2);
-  const cx = box.left + box.width / 2;
-  const left = Math.min(Math.max(GUTTER, cx - width / 2), vw - GUTTER - width);
-  const below = box.top + box.height + 12;
-  const above = box.top - 12 - h;
-  const top = below + h <= vh - GUTTER ? below : above >= GUTTER ? above : Math.max(GUTTER, vh - GUTTER - h);
-  return { left, top, width };
+/**
+ * The note sits on the roomier side of the hole, kept inside the screen (small phones too); no hole:
+ * in the middle. The arrow curves from the note's edge to the hole's edge.
+ */
+export function placeNote(box: Box | null, vw: number, vh: number, cardH: number): NotePlace {
+  const M = 10;
+  if (!box) return { top: Math.max(M, (vh - cardH) / 2), arrow: null };
+  const gap = Math.min(70, Math.max(28, vh * 0.08));
+  const below = vh - (box.y + box.h) > box.y;
+  let top = below ? box.y + box.h + gap : box.y - gap - cardH;
+  top = Math.max(M, Math.min(top, vh - cardH - M));
+  const ax = Math.min(Math.max(box.x + box.w / 2, 40), vw - 40);
+  const ay = below ? box.y + box.h + 6 : box.y - 6;
+  const bend = ax < vw / 2 ? 30 : -30;
+  const sx = vw / 2 + bend;
+  const sy = below ? top - 8 : top + cardH + 8;
+  const room = below ? sy - ay : ay - sy;
+  if (!cardH || room <= 18) return { top, arrow: null };
+  const r = (n: number) => Math.round(n);
+  return { top, arrow: `M ${r(sx)} ${r(sy)} Q ${r((sx + ax) / 2 + bend)} ${r((sy + ay) / 2)} ${r(ax)} ${r(ay)}` };
 }
 
 // --- Flags (never throw: storage.ts) ---
@@ -118,7 +141,7 @@ let tourSession = false;
 export const tourThisSession = () => tourSession;
 
 export const tourSeen = (k: TourKind) => loadJSON<boolean>(tourKey(k)) === true;
-export function markTourOffered(k: TourKind) {
+export function markTourSeen(k: TourKind) {
   tourSession = true;
   saveJSON(tourKey(k), true);
 }
@@ -126,12 +149,12 @@ export function markTourOffered(k: TourKind) {
 export const cardInviteAnswered = (gid: string) => loadJSON<boolean>(cardInviteKey(gid)) === true;
 export const answerCardInvite = (gid: string) => saveJSON(cardInviteKey(gid), true);
 
-// --- Starting the tour from anywhere (the offer card, help) ---
+// --- Starting the tour from anywhere (the welcome, help, a player's first visit) ---
 
 const START = 'kochot:tour-start';
 let pending = false;
 
-/** Ask the home screen's tour to start (now, or when home mounts). */
+/** Ask the app to run the tour (the right one for the open group). */
 export function startTour() {
   tourSession = true;
   pending = true;

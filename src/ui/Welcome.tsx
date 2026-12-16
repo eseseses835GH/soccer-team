@@ -16,8 +16,8 @@ export function markWelcomed() {
   saveJSON(SEEN_KEY, true);
 }
 
-/** Three steps, two buttons. */
-export function Welcome({ onStart, onSample, onClose }: { onStart: () => void; onSample: () => void; onClose: () => void }) {
+/** Three steps, two buttons: the tour (v39) or straight to the paste flow. */
+export function Welcome({ onStart, onTour, onClose }: { onStart: () => void; onTour: () => void; onClose: () => void }) {
   const done = (fn: () => void) => () => {
     markWelcomed();
     fn();
@@ -35,12 +35,12 @@ export function Welcome({ onStart, onSample, onClose }: { onStart: () => void; o
           <strong>לוחצים ״עושים כוחות״</strong> ומקבלים קבוצות שוות, עם טיימר ו״מנצחת נשארת״.
         </li>
       </ol>
-      <div className="stack">
-        <button type="button" className="btn btn-primary btn-block" onClick={done(onStart)}>
-          בואו נתחיל
+      <div className="row-2">
+        <button type="button" className="btn btn-primary" onClick={done(onTour)}>
+          סיור קצר
         </button>
-        <button type="button" className="btn btn-quiet btn-block" onClick={done(onSample)}>
-          לנסות עם סגל לדוגמה
+        <button type="button" className="btn btn-quiet" onClick={done(onStart)}>
+          בואו נתחיל
         </button>
       </div>
     </Sheet>

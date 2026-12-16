@@ -10,7 +10,6 @@ import { nameKey, pickNames } from '../state/whatsapp';
 import { useUi } from './App';
 import { Sheet } from './components';
 import { ImportSheet, QuickRate } from './ImportSheet';
-import { markTourOffered } from './onboarding';
 import { usePlayerGate } from './useGate';
 
 /** Names from the box: a pasted WhatsApp chat / participants CSV, else one per line (levels kept). */
@@ -53,11 +52,7 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
-  // The start shows the home screen by itself: no "סיור קצר?" on top of it.
-  const quietTour = () => markTourOffered('org');
-
   const add = () => {
-    quietTour();
     gate(players, () => {
       // After a login the roster may have changed meanwhile.
       const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
@@ -91,10 +86,7 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           className="text-btn"
-          onClick={() => {
-            quietTour();
-            setStep('file');
-          }}
+          onClick={() => setStep('file')}
         >
           מקובץ וואטסאפ או מאנשי הקשר
         </button>

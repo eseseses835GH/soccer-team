@@ -1,7 +1,11 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { startSession } from '../match/match';
+import type { AppState } from '../state/model';
+import { newGroupState } from '../state/groups';
+import { reducer } from '../state/reducer';
 import { playersCount } from '../i18n';
 import { IMPORT_HASH, decodeBackup, mergePlayers, type Backup } from '../state/io';
-import { useGroups, useStore } from '../state/store';
+import { DemoStore, isDemoGroup, useGroups, useStore } from '../state/store';
 import { SHARED_HASH, dropShared } from '../state/whatsapp';
 import { useRunner } from '../sync/RunnerProvider';
 import { LIMIT_TEXT, gatePlayers } from '../sync/gate';
@@ -23,13 +27,16 @@ import { PlayerSettings } from './PlayerSettings';
 import { RateScreen } from './RateScreen';
 import { isPlayerGroup } from '../sync/playerGroup';
 import { pendingRegulars } from '../state/guests';
-import { useLiveControl } from '../sync/OrganizerSync';
+import { QuietSync, useLiveControl } from '../sync/OrganizerSync';
 import { ViewerScreen } from './LiveControl';
 import { SettingsScreen } from './SettingsScreen';
 import { TeamsScreen } from './TeamsScreen';
 import { CardViewer } from '../card/CardViewer';
 import { CardsButton } from '../card/CardsButton';
-import { TourHost } from './Tour';
+import { findTargets, markTourSeen, onTourStart, ORG_STEPS, PLAYER_STEPS, takePendingTour, type TourKind, type TourStep } from './onboarding';
+import type { TourEnd } from './Tour';
+import { StartSheet } from './StartSheet';
+import { splitTeams } from './split';
 import { UpdateGate } from './UpdateGate';
 
 export type Route = 'home' | 'teams' | 'match' | 'players' | 'settings' | 'history' | 'evening' | 'help' | 'rate' | 'claim' | 'me';
@@ -94,7 +101,42 @@ function initialRoute(hasResult: boolean, hasMatch: boolean): Route {
   return hasResult ? 'teams' : 'home';
 }
 
+/** The tour and its font load only when a tour starts. */
+const Tour = lazy(() => import('./Tour'));
+
+/**
+ * The organizer tour's demo group: the sample squad, all 14 here tonight, 7 a side (a 93 on the balance
+ * meter), fixed keepers (no keeper-order sheet of its own), this phone's look.
+ */
+function demoGroup(look: AppState['settings']): AppState {
+  const app = newGroupState({ theme: look.theme, accent: look.accent });
+  return reducer({ ...app, teamSize: 7, settings: { ...app.settings, gkMode: 'fixed' } }, { type: 'loadSample', now: Date.now() });
+}
+
 export function App() {
+  const real = useStore().state;
+  const [demo, setDemo] = useState<AppState | null>(null);
+  const look = useRef(real.settings);
+  look.current = real.settings;
+  const startDemo = useCallback(() => setDemo(demoGroup(look.current)), []);
+  const endDemo = useCallback(() => setDemo(null), []);
+  return (
+    <DemoStore demo={demo}>
+      <QuietSync on={!!demo}>
+        <Shell realPlayers={real.players.length} startDemo={startDemo} endDemo={endDemo} />
+      </QuietSync>
+    </DemoStore>
+  );
+}
+
+interface TourRun {
+  kind: TourKind;
+  steps: TourStep[];
+  /** Where he was: back there at the end. */
+  from: { route: Route; param: string; y: number };
+}
+
+function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; startDemo: () => void; endDemo: () => void }) {
   const { state, dispatch } = useStore();
   const groups = useGroups();
   const sync = useSync();
@@ -107,7 +149,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Backup | null>(null);
   const timer = useRef<number>(undefined);
-  useRecordUse(state.players.length > 0);
+  useRecordUse(realPlayers > 0);
 
   const routeNow = useRef(route);
   routeNow.current = route;
@@ -211,6 +253,72 @@ export function App() {
           ? 'home'
           : route;
 
+  // The tour (v39): its screens open without history entries; at the end, back where he was.
+  const show = useCallback((r: Route, p = '') => {
+    setRoute(r);
+    setParam(p);
+    const hash = p ? `${r}/${encodeURIComponent(p)}` : r;
+    if (location.hash.slice(1) !== hash) history.replaceState(null, '', `#${hash}`);
+    window.scrollTo({ top: 0 });
+  }, []);
+  const [tour, setTour] = useState<TourRun | null>(null);
+  /** The tour ended on an empty roster: straight into the paste flow. */
+  const [paste, setPaste] = useState(false);
+  const here = useRef({ route, param, isPlayer, busy: false });
+  here.current = { ...here.current, route, param, isPlayer };
+  useEffect(() => {
+    const begin = async () => {
+      if (here.current.busy) return;
+      here.current.busy = true;
+      const { route, param, isPlayer } = here.current;
+      const from = { route, param, y: window.scrollY };
+      const kind: TourKind = isPlayer ? 'player' : 'org';
+      markTourSeen(kind);
+      if (kind === 'org') {
+        startDemo();
+        setTour({ kind, steps: ORG_STEPS, from });
+        return;
+      }
+      // A player's tour is his home as it is: only the steps that are there.
+      if (route !== 'home') show('home');
+      await new Promise((r) => setTimeout(r, 350));
+      const steps = PLAYER_STEPS.filter((s) => !s.sel || findTargets(s.sel));
+      if (steps.length) return setTour({ kind, steps, from });
+      here.current.busy = false;
+      if (route !== 'home') show(route, param);
+    };
+    if (takePendingTour()) void begin();
+    return onTourStart(() => {
+      takePendingTour();
+      void begin();
+    });
+  }, [show, startDemo]);
+  const endTour = (how: TourEnd) => {
+    const t = tour;
+    if (!t) return;
+    here.current.busy = false;
+    setTour(null);
+    if (t.kind === 'org') endDemo();
+    if (how === 'away') return;
+    if (how === 'done' && t.kind === 'org' && realPlayers === 0) {
+      show('home');
+      setPaste(true);
+      return;
+    }
+    show(t.from.route, t.from.param);
+    requestAnimationFrame(() => window.scrollTo({ top: t.from.y }));
+  };
+  /** The demo's steps on the teams and match screens: the tour makes the teams and starts the match itself. */
+  const prepare = async (needs: 'teams' | 'match') => {
+    if (!isDemoGroup(groups.latest().gid)) return;
+    let app = groups.latest().app;
+    if (!app.result) {
+      await splitTeams(app, dispatch);
+      app = groups.latest().app;
+    }
+    if (needs === 'match' && app.result && !app.match) dispatch({ type: 'setMatch', match: startSession(app.result.numTeams), now: Date.now() });
+  };
+
   const backTo = safeRoute === 'help' ? helpFrom.current : viewing && safeRoute === 'match' ? 'home' : PARENT[safeRoute];
 
   const doImport = () => {
@@ -313,7 +421,6 @@ export function App() {
       </header>
       <main key={safeRoute} className={`screen screen-${safeRoute}`}>
         {safeRoute === 'home' && (isPlayer ? <PlayerHome /> : <HomeScreen />)}
-        {safeRoute === 'home' && <TourHost key={groups.current.id} kind={isPlayer ? 'player' : 'org'} />}
         {safeRoute === 'teams' && (viewing ? <ViewerScreen /> : <TeamsScreen />)}
         {safeRoute === 'match' && (viewing ? <ViewerScreen /> : <MatchScreen />)}
         {safeRoute === 'players' && <PlayersScreen />}
@@ -355,6 +462,12 @@ export function App() {
       )}
       {groupsOpen && <GroupsSheet onClose={() => setGroupsOpen(false)} />}
       {sync.loginReason && <AccountSheet reason={sync.loginReason} onClose={sync.closeLogin} />}
+      {tour && (
+        <Suspense fallback={null}>
+          <Tour steps={tour.steps} show={show} prepare={prepare} onEnd={endTour} />
+        </Suspense>
+      )}
+      {paste && !tour && <StartSheet onClose={() => setPaste(false)} />}
       <UpdateGate />
       <Toast message={toast} />
       </CardViewer>
