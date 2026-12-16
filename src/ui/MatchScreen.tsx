@@ -49,6 +49,7 @@ import { withEvening } from '../state/evening';
 import { Icon } from './icons';
 import { LateSheet } from './LateSheet';
 import { LeaveSheet } from './LeaveSheet';
+import { RunnerTeamsSheet } from './SwapTeams';
 import { useEndEvening } from './LiveControl';
 import { Avatar } from '../photos/Avatar';
 import { celebrateGoal, playWhistle, stopSounds, unlockAudio, unlockOnNextTap } from './sounds';
@@ -111,6 +112,8 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const [rulesOpen, setRulesOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [arriving, setArriving] = useState(false);
+  /** v39: a player runner swaps players between matches (the organizer has the teams screen). */
+  const [editing, setEditing] = useState(false);
   /** "שאפל": the confirm (small button), in progress, then the new teams. */
   const [shuffleAsk, setShuffleAsk] = useState(false);
   const [shuffling, setShuffling] = useState(false);
@@ -439,6 +442,11 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
         <button type="button" className="text-btn" onClick={() => setLeaving(true)}>
           <Icon name="leave" size={18} /> מישהו עזב?
         </button>
+        {runner && !inProgress(m) && (
+          <button type="button" className="text-btn" onClick={() => setEditing(true)}>
+            <Icon name="edit" size={18} /> עריכת קבוצות
+          </button>
+        )}
         {between && !suggest && (
           <button type="button" className="text-btn" disabled={shuffling} onClick={() => setShuffleAsk(true)}>
             <Icon name="dice" size={18} /> שאפל
@@ -447,6 +455,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
       </div>
       {arriving && <LateSheet onClose={() => setArriving(false)} mode={runner ? 'runner' : undefined} />}
       {leaving && <LeaveSheet onClose={() => setLeaving(false)} mode={runner ? 'runner' : undefined} />}
+      {editing && runner && !inProgress(m) && <RunnerTeamsSheet onClose={() => setEditing(false)} />}
 
 
       {askGk && (

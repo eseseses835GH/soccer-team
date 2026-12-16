@@ -169,6 +169,7 @@ export async function playerContext(browser, { scheme = 'light', me = null, canR
     joined: [],
     // v20: what split-teams answered ({ req, status, body }), evenings ended by end_evening, the history.
     splits: [],
+    evals: [],
     ended: [],
     history: history(now),
     // v37: after-game review — my votes per evening id, and every review_evening call's args.
@@ -293,7 +294,8 @@ export async function playerContext(browser, { scheme = 'light', me = null, canR
         members: async () => [],
         votes: async () => [],
       });
-      db.splits.push({ req: args, status: res.status, body: res.body });
+      // v39: "evaluate" (score of teams he edited) is kept apart from the splits.
+      (args?.mode === 'evaluate' ? db.evals : db.splits).push({ req: args, status: res.status, body: res.body });
       return json(route, res.body, res.status);
     }
     if (path.endsWith('/rpc/live_set')) {

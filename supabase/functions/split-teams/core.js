@@ -204,6 +204,43 @@ function cost(pr, asg) {
   if (pr.usePos) c += o.positionWeight * positionSpread(pr, ag);
   return c;
 }
+function scoreFromCost(c) {
+  return Math.round(100 * Math.exp(-c * 0.5));
+}
+function evaluate(players, asg, k, options, constraints = { together: [], apart: [] }, sizes) {
+  const pr = buildProblem(players, k, options, constraints, sizes);
+  const ag = aggregate(pr, asg);
+  const o = options;
+  const teams = Array.from({ length: k }, (_, t) => {
+    const totals = {};
+    let strength = 0;
+    ATTR_KEYS.forEach((key, a) => {
+      totals[key] = ag.sums[t * NA + a];
+      strength += pr.weights[a] * ag.sums[t * NA + a];
+    });
+    return { size: ag.sizes[t], totals, strength, goalkeepers: ag.gks[t], leaders: ag.leaders[t] };
+  });
+  const byId = (i) => players[i].id;
+  const together = pr.together.filter(([a, b]) => asg[a] !== asg[b]).map(([a, b]) => [byId(a), byId(b)]);
+  const apart = pr.apart.filter(([a, b]) => asg[a] === asg[b]).map(([a, b]) => [byId(a), byId(b)]);
+  const bal = balanceCost(pr, ag);
+  const penalties = {
+    size: o.sizePenalty * sizeDeviation(pr, ag.sizes),
+    goalkeeper: o.gkPenalty * missingBeyondUnavoidable(ag.gks, pr.gkCount),
+    leadership: o.leaderPenalty * missingBeyondUnavoidable(ag.leaders, pr.leaderCount),
+    constraints: o.constraintPenalty * (together.length + apart.length),
+    positions: pr.usePos ? o.positionWeight * positionSpread(pr, ag) : 0
+  };
+  const total = bal + penalties.size + penalties.goalkeeper + penalties.leadership + penalties.constraints + penalties.positions;
+  return {
+    cost: total,
+    balanceCost: bal,
+    penalties,
+    violations: { together, apart },
+    teams,
+    score: scoreFromCost(total)
+  };
+}
 
 // src/engine/search.ts
 function canonical(asg) {
@@ -990,22 +1027,66 @@ function parseSplitRequest(raw) {
   return out;
 }
 var err = (status, error) => ({ status, body: { error } });
-async function handleSplit(raw, deps) {
-  const uid = await deps.userId();
-  if (!uid) return err(401, "auth");
-  const req = parseSplitRequest(raw);
-  if (!req) return err(400, "invalid");
-  const role = await deps.role(req.groupId, uid);
-  if (role !== "organizer" && role !== "player") return err(403, "denied");
-  const [g, members, voteRows] = await Promise.all([deps.group(req.groupId), deps.members(req.groupId), deps.votes(req.groupId)]);
-  if (!g) return err(404, "gone");
+function parseEvaluateRequest(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw;
+  if (r.mode !== "evaluate" || typeof r.groupId !== "string" || !UUID2.test(r.groupId)) return null;
+  if (!isInt(r.teamSize, MIN_TEAM_SIZE, MAX_TEAM_SIZE)) return null;
+  if (!Array.isArray(r.playerIds) || r.playerIds.length > 200 || !r.playerIds.every((x) => typeof x === "string" && x.length > 0 && x.length <= 100)) return null;
+  const ids = r.playerIds;
+  if (new Set(ids).size !== ids.length) return null;
+  if (!Array.isArray(r.assignment) || r.assignment.length !== ids.length || !r.assignment.every((t) => isInt(t, 0, MAX_TEAMS - 1))) return null;
+  const asg = r.assignment;
+  const k = Math.max(-1, ...asg) + 1;
+  if (k < 2) return null;
+  const counts = new Array(k).fill(0);
+  asg.forEach((t) => counts[t]++);
+  if (counts.some((c) => c < 2 || c > MAX_TEAM_SIZE)) return null;
+  return { mode: "evaluate", groupId: r.groupId.toLowerCase(), playerIds: ids, assignment: asg, teamSize: r.teamSize };
+}
+async function loadGroup(groupId, deps) {
+  const [g, members, voteRows] = await Promise.all([deps.group(groupId), deps.members(groupId), deps.votes(groupId)]);
+  if (!g) return null;
   const doc = sanitizeDoc(g.data);
   const mode = parseRatingMode(g.rating_mode);
   const allowed = new Set(
     members.filter((m) => typeof m.user_id === "string" && effectiveCanRate(m.role, m.can_rate ?? null, mode)).map((m) => m.user_id.toLowerCase())
   );
-  const rows = parseVoteRows(voteRows).filter((r2) => allowed.has(r2.rater));
-  const players = applyPlayerVotes(doc.players, rows);
+  const rows = parseVoteRows(voteRows).filter((r) => allowed.has(r.rater));
+  return { doc, players: applyPlayerVotes(doc.players, rows) };
+}
+async function member(groupId, uid, deps) {
+  const role = await deps.role(groupId, uid);
+  return role === "organizer" || role === "player";
+}
+async function handleEvaluate(raw, deps) {
+  const uid = await deps.userId();
+  if (!uid) return err(401, "auth");
+  const req = parseEvaluateRequest(raw);
+  if (!req) return err(400, "invalid");
+  if (!await member(req.groupId, uid, deps)) return err(403, "denied");
+  const g = await loadGroup(req.groupId, deps);
+  if (!g) return err(404, "gone");
+  const byId = new Map(g.players.map((p) => [p.id, p]));
+  const players = req.playerIds.map((id) => byId.get(id));
+  if (players.some((p) => !p)) return err(400, "invalid");
+  const settings = { ...DEFAULT_SETTINGS, ...g.doc.settings };
+  const k = Math.max(...req.assignment) + 1;
+  const counts = new Array(k).fill(0);
+  req.assignment.forEach((t) => counts[t]++);
+  const ev = evaluate(players, req.assignment, k, engineOptions(settings), g.doc.constraints, [...counts].sort((a, b) => b - a));
+  return { status: 200, body: { score: ev.score, totals: teamTotals(req.playerIds, req.assignment, k, g.players, settings.weights) } };
+}
+async function handleSplit(raw, deps) {
+  if (raw && typeof raw === "object" && raw.mode === "evaluate") return handleEvaluate(raw, deps);
+  const uid = await deps.userId();
+  if (!uid) return err(401, "auth");
+  const req = parseSplitRequest(raw);
+  if (!req) return err(400, "invalid");
+  if (!await member(req.groupId, uid, deps)) return err(403, "denied");
+  const g = await loadGroup(req.groupId, deps);
+  if (!g) return err(404, "gone");
+  const { doc, players } = g;
   const settings = withEvening({ ...DEFAULT_SETTINGS, ...doc.settings }, req.rules ?? {});
   const src = { players, presentIds: req.present, teamSize: req.teamSize, settings, constraints: doc.constraints };
   const seed = req.seed ?? deps.seed?.() ?? randomSeed();
@@ -1061,6 +1142,8 @@ function corsHeaders(origin) {
 export {
   ALLOWED_ORIGINS,
   corsHeaders,
+  handleEvaluate,
   handleSplit,
+  parseEvaluateRequest,
   parseSplitRequest
 };

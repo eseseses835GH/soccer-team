@@ -3,8 +3,8 @@
 // split runs here on the group's real ratings with the app's own code (splitCore + the engine), and
 // only the teams go back: ids per team, keeper order, subs, and ONE total per team.
 // Bundled into supabase/functions/split-teams/core.js by scripts/build-edge.mjs (committed).
-import { keyOf, MAX_TEAM_SIZE, MIN_TEAM_SIZE, pickReroll, randomSeed, search, createRng } from '../engine';
-import { DEFAULT_SETTINGS, type Settings } from '../state/model';
+import { evaluate, keyOf, MAX_TEAM_SIZE, MAX_TEAMS, MIN_TEAM_SIZE, pickReroll, randomSeed, search, createRng } from '../engine';
+import { DEFAULT_SETTINGS, engineOptions, type Player, type Settings } from '../state/model';
 import { parseEvening, withEvening, type EveningRules } from '../state/evening';
 import { applyPlayerVotes, effectiveCanRate, parseRatingMode, parseVoteRows, type MemberRole } from '../state/playerVotes';
 import { finishSplit, prepareSplit, teamTotals, type SplitSource } from '../state/splitCore';
@@ -103,18 +103,50 @@ export function parseSplitRequest(raw: unknown): SplitRequest | null {
   return out;
 }
 
-const err = (status: 400 | 401 | 403 | 404, error: SplitError): SplitResult => ({ status, body: { error } });
+const err = (status: 400 | 401 | 403 | 404, error: SplitError): { status: 400 | 401 | 403 | 404; body: { error: SplitError } } => ({ status, body: { error } });
 
-export async function handleSplit(raw: unknown, deps: SplitDeps): Promise<SplitResult> {
-  const uid = await deps.userId();
-  if (!uid) return err(401, 'auth');
-  const req = parseSplitRequest(raw);
-  if (!req) return err(400, 'invalid');
-  const role = await deps.role(req.groupId, uid);
-  if (role !== 'organizer' && role !== 'player') return err(403, 'denied');
-  const [g, members, voteRows] = await Promise.all([deps.group(req.groupId), deps.members(req.groupId), deps.votes(req.groupId)]);
-  if (!g) return err(404, 'gone');
+/** v39 "evaluate": a player's own teams (after swaps) → the balance score and one total per team. */
+export interface EvaluateRequest {
+  mode: 'evaluate';
+  groupId: string;
+  /** Who is on a team (subs left out), in the order of `assignment`. */
+  playerIds: string[];
+  /** Team index per player. */
+  assignment: number[];
+  teamSize: number;
+}
 
+/** What a player may see about teams he made: the same 0–100 score as the organizer's meter and the totals. */
+export interface EvaluateReply {
+  score: number;
+  totals: number[];
+}
+
+export type EvaluateResult = { status: 200; body: EvaluateReply } | { status: 400 | 401 | 403 | 404; body: { error: SplitError } };
+
+/** An evaluate body, checked: unique ids, 2–MAX_TEAMS teams, each of 2..MAX_TEAM_SIZE (no 1-player team: its total would be his level). */
+export function parseEvaluateRequest(raw: unknown): EvaluateRequest | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.mode !== 'evaluate' || typeof r.groupId !== 'string' || !UUID.test(r.groupId)) return null;
+  if (!isInt(r.teamSize, MIN_TEAM_SIZE, MAX_TEAM_SIZE)) return null;
+  if (!Array.isArray(r.playerIds) || r.playerIds.length > 200 || !r.playerIds.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 100)) return null;
+  const ids = r.playerIds as string[];
+  if (new Set(ids).size !== ids.length) return null;
+  if (!Array.isArray(r.assignment) || r.assignment.length !== ids.length || !r.assignment.every((t) => isInt(t, 0, MAX_TEAMS - 1))) return null;
+  const asg = r.assignment as number[];
+  const k = Math.max(-1, ...asg) + 1;
+  if (k < 2) return null;
+  const counts = new Array<number>(k).fill(0);
+  asg.forEach((t) => counts[t]++);
+  if (counts.some((c) => c < 2 || c > MAX_TEAM_SIZE)) return null;
+  return { mode: 'evaluate', groupId: r.groupId.toLowerCase(), playerIds: ids, assignment: asg, teamSize: r.teamSize };
+}
+
+/** The caller's group as the organizer's app has it (after login + membership checks). */
+async function loadGroup(groupId: string, deps: SplitDeps) {
+  const [g, members, voteRows] = await Promise.all([deps.group(groupId), deps.members(groupId), deps.votes(groupId)]);
+  if (!g) return null;
   // The roster exactly as the organizer's app has it: the doc, then players' votes on top (v18:
   // only raters allowed now count, MIN_RATERS before an average replaces the organizers' level).
   const doc = sanitizeDoc(g.data);
@@ -123,7 +155,46 @@ export async function handleSplit(raw: unknown, deps: SplitDeps): Promise<SplitR
     members.filter((m) => typeof m.user_id === 'string' && effectiveCanRate(m.role as MemberRole, m.can_rate ?? null, mode)).map((m) => m.user_id.toLowerCase()),
   );
   const rows = parseVoteRows(voteRows).filter((r) => allowed.has(r.rater));
-  const players = applyPlayerVotes(doc.players, rows);
+  return { doc, players: applyPlayerVotes(doc.players, rows) };
+}
+
+async function member(groupId: string, uid: string, deps: SplitDeps) {
+  const role = await deps.role(groupId, uid);
+  return role === 'organizer' || role === 'player';
+}
+
+/** v39: score + totals of teams a player edited by hand (same numbers as the organizer's teams screen). */
+export async function handleEvaluate(raw: unknown, deps: SplitDeps): Promise<EvaluateResult> {
+  const uid = await deps.userId();
+  if (!uid) return err(401, 'auth');
+  const req = parseEvaluateRequest(raw);
+  if (!req) return err(400, 'invalid');
+  if (!(await member(req.groupId, uid, deps))) return err(403, 'denied');
+  const g = await loadGroup(req.groupId, deps);
+  if (!g) return err(404, 'gone');
+  const byId = new Map(g.players.map((p) => [p.id, p]));
+  const players = req.playerIds.map((id) => byId.get(id));
+  if (players.some((p) => !p)) return err(400, 'invalid');
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...g.doc.settings };
+  const k = Math.max(...req.assignment) + 1;
+  const counts = new Array<number>(k).fill(0);
+  req.assignment.forEach((t) => counts[t]++);
+  // Like the organizer's meter (TeamsScreen → evaluateResult): his roster, his weights and constraints.
+  const ev = evaluate(players as Player[], req.assignment, k, engineOptions(settings), g.doc.constraints, [...counts].sort((a, b) => b - a));
+  return { status: 200, body: { score: ev.score, totals: teamTotals(req.playerIds, req.assignment, k, g.players, settings.weights) } };
+}
+
+/** One function, two modes: a split (default) or `mode: 'evaluate'`. */
+export async function handleSplit(raw: unknown, deps: SplitDeps): Promise<SplitResult | EvaluateResult> {
+  if (raw && typeof raw === 'object' && (raw as { mode?: unknown }).mode === 'evaluate') return handleEvaluate(raw, deps);
+  const uid = await deps.userId();
+  if (!uid) return err(401, 'auth');
+  const req = parseSplitRequest(raw);
+  if (!req) return err(400, 'invalid');
+  if (!(await member(req.groupId, uid, deps))) return err(403, 'denied');
+  const g = await loadGroup(req.groupId, deps);
+  if (!g) return err(404, 'gone');
+  const { doc, players } = g;
   const settings: Settings = withEvening({ ...DEFAULT_SETTINGS, ...doc.settings }, req.rules ?? {});
   const src: SplitSource = { players, presentIds: req.present, teamSize: req.teamSize, settings, constraints: doc.constraints };
 

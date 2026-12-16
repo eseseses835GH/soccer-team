@@ -4,7 +4,6 @@
 import { Avatar } from '../photos/Avatar';
 import { useState } from 'react';
 import { keyOf, planFormat } from '../engine';
-import { liveFromState } from '../sync/live';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
 import { useRunner } from '../sync/RunnerProvider';
 import { resultFromSplit, splitApi, withRules, type SplitReply } from '../sync/splitRemote';
@@ -13,7 +12,12 @@ import { loadJSON, saveJSON } from '../state/storage';
 import { useStore } from '../state/store';
 import { useUi } from './App';
 import { planSentence, SIZES } from './HomeScreen';
-import { LiveView } from './PlayerHome';
+import { SwapTeams, useServerScore, type Sel } from './SwapTeams';
+import { ScoreMeter } from './components';
+import { GkOrderButton, GkOrderSheet, useGkOrderSheet } from './GkOrder';
+import { reducer, type Action } from '../state/reducer';
+import { teamMembers } from '../state/history';
+import { noGKIds, teamLook, type GameResult } from '../state/model';
 import { SyncError } from '../sync/supabase';
 import { checkInList } from '../state/guests';
 import { GuestSheet } from './GuestSheet';
@@ -22,6 +26,9 @@ import { withEvening, type EveningRules } from '../state/evening';
 import { EveningSheet } from './EveningSheet';
 
 const pickKey = (gid: string) => `kochot:pick:${gid}`;
+
+/** The server's teams, then his swaps on them (v39). */
+type Teams = { reply: SplitReply; shown: number[][]; result: GameResult };
 
 export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   const { state } = useStore();
@@ -34,11 +41,15 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   const [size, setSize] = useState<number>(() => (SIZES.includes(saved?.size ?? 0) ? saved!.size! : 5));
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
-  const [teams, setTeams] = useState<{ reply: SplitReply; shown: number[][] } | null>(null);
+  const [teams, setTeams] = useState<Teams | null>(null);
   const [guest, setGuest] = useState(false);
   // Tonight's match rules he changed (only those go to the server, on top of the group's).
   const [tonight, setTonight] = useState<Partial<EveningRules>>({});
   const [rulesOpen, setRulesOpen] = useState(false);
+  /** v39: tap-to-swap on the teams before "התחלת משחק"; the score comes from the server. */
+  const [sel, setSel] = useState<Sel>(null);
+  const score = useServerScore(gid, teams?.result ?? null);
+  const [gkOpen, setGkOpen] = useGkOrderSheet(!!teams && withEvening(withRules(state.settings, teams.reply), tonight).gkMode === 'rotate');
   const keep = (ids: string[], s: number) => saveJSON(pickKey(gid), { ids, size: s });
 
   const set = new Set(present);
@@ -57,7 +68,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     return null;
   };
 
-  const split = async (again?: { reply: SplitReply; shown: number[][] }) => {
+  const split = async (again?: Teams) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -69,7 +80,10 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
         ...(again ? { seed: again.reply.seed, shown: again.shown } : {}),
       });
       if (again && keyOf(reply.assignment) === keyOf(again.reply.assignment)) notify('אין חלוקה אחרת מאוזנת באותה מידה');
-      else setTeams({ reply, shown: [...(again?.shown ?? []), reply.assignment] });
+      else {
+        setTeams({ reply, shown: [...(again?.shown ?? []), reply.assignment], result: resultFromSplit(reply, Date.now()) });
+        setSel(null);
+      }
     } catch (e) {
       const c = e instanceof SyncError ? e.code : 'other';
       notify(c === 'offline' ? 'אין חיבור לאינטרנט' : c === 'denied' ? 'כבר לא בקבוצה' : 'משהו השתבש, נסו שוב');
@@ -79,18 +93,41 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   };
 
   if (teams) {
-    const now = Date.now();
     // His choices again on top of the reply's rules (the same values from an up-to-date function).
     const settings = withEvening(withRules(state.settings, teams.reply), tonight);
-    const result = resultFromSplit(teams.reply, now);
-    const data = liveFromState({ result, match: null, players: state.players, settings, now });
+    const result = teams.result;
+    const edit = (a: Action) => setTeams((t) => (t ? { ...t, result: reducer({ ...state, settings, result: t.result }, a).result ?? t.result } : t));
+    const asSplit = keyOf(result.assignment) === keyOf(teams.reply.assignment) && result.playerIds.join() === teams.reply.playerIds.join();
     const start = () => {
-      runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result, match: null, dayAt: now });
+      const now = Date.now();
+      runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result: { ...result, createdAt: now }, match: null, dayAt: now });
       onClose();
     };
     return (
       <section className="player-home" aria-label="הקבוצות">
-        {data && <LiveView data={data} roster={pg.pub?.players ?? []} me={pg.pub?.me.playerId ?? null} now={now} totals={teams.reply.totals} />}
+        {score && <ScoreMeter score={score.score} />}
+        <SwapTeams
+          r={result}
+          settings={settings}
+          players={state.players}
+          sel={sel}
+          setSel={setSel}
+          onSwap={(i, j) => edit({ type: 'swap', i, j })}
+          onSwapSub={(subId, i) => edit({ type: 'swapSub', subId, i })}
+          totals={score?.totals ?? (asSplit ? teams.reply.totals : null)}
+          afterGrid={settings.gkMode === 'rotate' && <GkOrderButton onClick={() => setGkOpen(true)} />}
+        />
+        {gkOpen && settings.gkMode === 'rotate' && (
+          <GkOrderSheet
+            teams={Array.from({ length: result.numTeams }, (_, t) => ({ look: teamLook(settings, t), ids: teamMembers(result, t), keeper: null }))}
+            name={(id) => state.players.find((p) => p.id === id)?.name ?? '?'}
+            photo={(id) => state.players.find((p) => p.id === id)?.photo}
+            every={settings.gkSwitchGoals}
+            noGK={noGKIds(state.players)}
+            onSwap={(team, a, b) => edit({ type: 'swapKeepers', team, a, b })}
+            onClose={() => setGkOpen(false)}
+          />
+        )}
         <div className="dock">
           <button type="button" className="btn btn-hero btn-block" onClick={start}>
             התחלת משחק

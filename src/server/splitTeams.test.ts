@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bundleEdge, EDGE_URL, readEdge } from '../../scripts/build-edge.mjs';
-import { keyOf, search } from '../engine';
+import { evaluate, keyOf, search } from '../engine';
 import { applyCards } from '../state/cards';
-import { DEFAULT_SETTINGS, sanitizePlayer } from '../state/model';
+import { DEFAULT_SETTINGS, engineOptions, sanitizePlayer } from '../state/model';
 import { finishSplit, prepareSplit, teamTotals } from '../state/splitCore';
-import { corsHeaders, handleSplit, parseSplitRequest, type SplitDeps, type SplitReply } from './splitTeams';
+import { corsHeaders, handleSplit, parseEvaluateRequest, parseSplitRequest, type EvaluateReply, type SplitDeps, type SplitReply } from './splitTeams';
 
 const GID = '11111111-2222-4333-8444-555555555555';
 const ORG = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -183,6 +183,61 @@ describe('split-teams handler', () => {
   });
 });
 
+describe('split-teams evaluate (v39)', () => {
+  const evalOk = (r: Awaited<ReturnType<typeof handleSplit>>): EvaluateReply => {
+    expect(r.status).toBe(200);
+    return r.body as EvaluateReply;
+  };
+  const evReq = (b: SplitReply, assignment = b.assignment) => ({ mode: 'evaluate', groupId: GID, playerIds: b.playerIds, assignment, teamSize: b.teamSize });
+
+  it("gives only the score and the totals, the organizer's numbers for the same teams", async () => {
+    const split = ok(await handleSplit({ groupId: GID, present: TEN, teamSize: 5 }, deps()));
+    const body = evalOk(await handleSplit(evReq(split), deps()));
+    expect(Object.keys(body).sort()).toEqual(['score', 'totals']);
+    expect(body.totals).toEqual(split.totals);
+    const players = split.playerIds.map((id) => sanitizePlayer(roster().find((p) => p.id === id)!)!);
+    const constraints = { together: [['p1', 'p2']] as [string, string][], apart: [] };
+    const settings = { ...DEFAULT_SETTINGS, gkMode: 'rotate' as const };
+    expect(body.score).toBe(evaluate(players, split.assignment, 2, engineOptions(settings), constraints, [5, 5]).score);
+    expect(Number.isInteger(body.score) && body.score >= 0 && body.score <= 100).toBe(true);
+  });
+
+  it('a swap moves the totals and the score', async () => {
+    const split = ok(await handleSplit({ groupId: GID, present: TEN, teamSize: 5 }, deps()));
+    // The strongest and weakest player change sides when they're apart; otherwise swap the first two across.
+    const i = split.playerIds.indexOf('p1');
+    const j = split.assignment.findIndex((t) => t !== split.assignment[i]);
+    const asg = [...split.assignment];
+    [asg[i], asg[j]] = [asg[j], asg[i]];
+    const body = evalOk(await handleSplit(evReq(split, asg), deps()));
+    expect(Math.abs(body.totals.reduce((a, x) => a + x, 0) - split.totals.reduce((a, x) => a + x, 0))).toBeLessThanOrEqual(1);
+    expect(body.totals).not.toEqual(split.totals);
+    const base = evalOk(await handleSplit(evReq(split), deps()));
+    expect(body.score).toBeLessThanOrEqual(base.score);
+  });
+
+  it('needs a login and membership, like a split', async () => {
+    const split = ok(await handleSplit({ groupId: GID, present: TEN, teamSize: 5 }, deps()));
+    expect(await handleSplit(evReq(split), deps({ uid: null }))).toEqual({ status: 401, body: { error: 'auth' } });
+    expect(await handleSplit(evReq(split), deps({ uid: 'dddddddd-0000-4000-8000-000000000009' }))).toEqual({ status: 403, body: { error: 'denied' } });
+    expect(await handleSplit({ ...evReq(split), groupId: '22222222-2222-4333-8444-555555555555' }, deps())).toEqual({ status: 403, body: { error: 'denied' } });
+  });
+
+  it('refuses bad teams: one-player team, duplicates, unknown ids, wrong lengths', async () => {
+    const r = { mode: 'evaluate', groupId: GID, teamSize: 5 };
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 1, 1] })).not.toBeNull();
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 0, 1] })).toBeNull();
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 0, 0] })).toBeNull();
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p1', 'p3', 'p4'], assignment: [0, 0, 1, 1] })).toBeNull();
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 1] })).toBeNull();
+    expect(parseEvaluateRequest({ ...r, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 2, 2] })).toBeNull();
+    expect(parseEvaluateRequest({ ...r, teamSize: 99, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 1, 1] })).toBeNull();
+    expect(parseEvaluateRequest({ groupId: GID, teamSize: 5, playerIds: ['p1', 'p2', 'p3', 'p4'], assignment: [0, 0, 1, 1] })).toBeNull();
+    expect(await handleSplit({ ...r, playerIds: ['p1', 'p2', 'p3', 'zz'], assignment: [0, 0, 1, 1] }, deps())).toEqual({ status: 400, body: { error: 'invalid' } });
+    expect((await handleSplit({ ...r, playerIds: ['p1'], assignment: [0] }, deps())).status).toBe(400);
+  });
+});
+
 describe('the deployed bundle', () => {
   it('supabase/functions/split-teams/core.js is up to date (node scripts/build-edge.mjs)', async () => {
     expect(readEdge()).toBe(await bundleEdge());
@@ -192,5 +247,8 @@ describe('the deployed bundle', () => {
     const core = (await import(/* @vite-ignore */ EDGE_URL)) as { handleSplit: typeof handleSplit };
     const req = { groupId: GID, present: TEN, teamSize: 5 };
     expect(await core.handleSplit(req, deps())).toEqual(await handleSplit(req, deps()));
+    const split = ok(await handleSplit(req, deps()));
+    const ev = { mode: 'evaluate', groupId: GID, playerIds: split.playerIds, assignment: split.assignment, teamSize: 5 };
+    expect(await core.handleSplit(ev, deps())).toEqual(await handleSplit(ev, deps()));
   });
 });

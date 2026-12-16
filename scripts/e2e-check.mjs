@@ -2649,6 +2649,104 @@ if (SB_URL) {
   await hctx.close();
 }
 
+// 23d. v39: a player edits the teams by hand. On his new evening's teams: the score comes from
+// split-teams "evaluate" (the real bundled handler) → tap a player, then one from the other team →
+// swapped, a new evaluate (debounced: two quick swaps = one call) and its score + totals on screen, no
+// new split → "התחלת משחק" publishes the edited teams. As the runner: "עריכת קבוצות" before the match,
+// gone while it runs, back after → the same tap-to-swap in a sheet → the swap goes live, with its score.
+if (SB_URL) {
+  const { ctx: wctx, page: wp, db } = await playerContext(browser, { me: 'p3', canRate: false, live: false });
+  wp.on('pageerror', (e) => errors.push(`player swap: ${e.message}`));
+  const waitFor = async (fn, what) => {
+    for (let i = 0; i < 50 && !fn(); i++) await wp.waitForTimeout(100);
+    assert(fn(), `player swap: ${what}`);
+  };
+  const teamOf = (id, b) => b.assignment[b.playerIds.indexOf(id)];
+  const shownScore = async () => Number(await wp.locator('.score-num').first().textContent().catch(() => 'NaN'));
+  const totalsShown = async () => (await wp.locator('.team .team-sub').allTextContents()).map((t) => Number(/כוח (\d+)/.exec(t)?.[1] ?? NaN));
+  await wp.goto(base);
+  await wp.getByText('אין ערב עכשיו').waitFor({ timeout: 10000 });
+  await wp.getByRole('button', { name: 'ערב חדש' }).click();
+  await wp.getByRole('button', { name: 'כולם' }).click();
+  for (const n of ['כפיר', 'ליאור', 'מתן']) await wp.locator('.attend label', { hasText: n }).click();
+  await wp.getByRole('radio', { name: '5' }).click();
+  await wp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await wp.locator('.team-grid .team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('player swap: no teams'));
+  await waitFor(() => db.evals.length === 1, 'no evaluate for the first teams');
+  const split = db.splits[0].body;
+  const ev0 = db.evals[0];
+  assert(ev0.status === 200 && ev0.req.mode === 'evaluate' && ev0.req.assignment.join() === split.assignment.join() && !('present' in ev0.req), `player swap: first evaluate ${JSON.stringify(ev0.req)}`);
+  assert(JSON.stringify(Object.keys(ev0.body).sort()) === '["score","totals"]', `player swap: evaluate reply ${JSON.stringify(ev0.body)}`);
+  await wp.waitForTimeout(200);
+  assert((await shownScore()) === ev0.body.score, `player swap: score ${await shownScore()} vs ${ev0.body.score}`);
+  // Swap the first player of each team.
+  const t0 = wp.locator('.team').nth(0).locator('.member').first();
+  const t1 = wp.locator('.team').nth(1).locator('.member').first();
+  const a = (await t0.innerText()).trim();
+  const b = (await t1.innerText()).trim();
+  await t0.click();
+  assert((await t0.getAttribute('aria-pressed')) === 'true', 'player swap: tap does not select');
+  await t1.click();
+  await waitFor(() => db.evals.length === 2, 'no evaluate after the swap');
+  const ev1 = db.evals[1];
+  assert(ev1.req.assignment.join() !== split.assignment.join(), 'player swap: evaluate got the old teams');
+  await wp.waitForTimeout(200);
+  assert((await wp.locator('.team').nth(0).innerText()).includes(b) && (await wp.locator('.team').nth(1).innerText()).includes(a), `player swap: ${a} ⇄ ${b} not swapped on screen`);
+  assert((await shownScore()) === ev1.body.score, `player swap: score after swap ${await shownScore()} vs ${ev1.body.score}`);
+  assert((await totalsShown()).join() === ev1.body.totals.join(), `player swap: totals ${await totalsShown()} vs ${ev1.body.totals}`);
+  assert(db.splits.length === 1, `player swap: a swap asked for a new split (${db.splits.length})`);
+  // Two quick swaps: one evaluate.
+  const m = (t, i) => wp.locator('.team').nth(t).locator('.member').nth(i);
+  await m(0, 1).click();
+  await m(1, 1).click();
+  await m(0, 2).click();
+  await m(1, 2).click();
+  await wp.waitForTimeout(1200);
+  assert(db.evals.length === 3, `player swap: ${db.evals.length - 2} evaluate calls for two quick swaps`);
+  const final = db.evals[2].req;
+  const members = await wp.locator('.member').allTextContents();
+  assert(members.length === 10 && members.every((t) => !/\d/.test(t)), `player swap: a number next to a player ${JSON.stringify(members)}`);
+  // Start: the edited teams go live.
+  await wp.getByRole('button', { name: 'התחלת משחק' }).click();
+  await wp.locator('.clock-ctrl').waitFor({ timeout: 5000 }).catch(() => errors.push('player swap: no match controls'));
+  await waitFor(() => db.sets.length >= 1, 'the evening was not published');
+  const live = (d) => d.teams.map((t) => [...t.ids].sort().join()).join('|');
+  const want = [0, 1].map((t) => final.playerIds.filter((_, i) => final.assignment[i] === t).sort().join()).join('|');
+  assert(live(db.data) === want, `player swap: published ${live(db.data)} vs edited ${want}`);
+  // Runner: "עריכת קבוצות" before the match, not while it runs, back after.
+  const editLink = wp.getByRole('button', { name: 'עריכת קבוצות' });
+  assert(await editLink.isVisible(), 'player swap: no "עריכת קבוצות" before the first match');
+  await wp.getByRole('button', { name: /^התחלה$/ }).click();
+  assert(!(await editLink.isVisible()), 'player swap: "עריכת קבוצות" during a match');
+  await wp.getByRole('button', { name: '+ גול' }).first().click();
+  await wp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
+  await endMatch(wp);
+  await editLink.click();
+  const sheet = wp.getByRole('dialog', { name: 'עריכת קבוצות' });
+  await sheet.waitFor();
+  const evals = db.evals.length;
+  await waitFor(() => db.evals.length === evals + 1, 'no evaluate in the runner sheet');
+  const before = db.data;
+  const writes = db.sets.length;
+  const s0 = sheet.locator('.team').nth(0).locator('.member').first();
+  const s1 = sheet.locator('.team').nth(1).locator('.member').first();
+  const sa = (await s0.innerText()).trim();
+  await s0.click();
+  await s1.click();
+  await waitFor(() => db.sets.length > writes && live(db.data) !== live(before), 'the runner swap was not published');
+  assert((await sheet.locator('.team').nth(1).innerText()).includes(sa), 'player swap: runner swap not on screen');
+  await waitFor(() => db.evals.length === evals + 2, 'no evaluate after the runner swap');
+  await wp.waitForTimeout(200);
+  const evR = db.evals[db.evals.length - 1];
+  assert(Number(await sheet.locator('.score-num').textContent()) === evR.body.score, 'player swap: runner sheet score');
+  assert(!/"(attrs|levelVotes|cards|overall|weaknesses)":/.test(JSON.stringify(db.data)), 'player swap: ratings in the snapshot');
+  if (process.env.SHOT_DIR) await wp.screenshot({ path: `${process.env.SHOT_DIR}/p-swap-runner.png` });
+  await sheet.getByRole('button', { name: 'סיום' }).click();
+  assert((await wp.locator('.match-no').innerText()).includes('משחק 2'), 'player swap: not back on the match screen');
+  console.log(`player swap: ${db.evals.length} evaluate calls (score ${ev0.body.score} → ${ev1.body.score}), edited teams published, runner swap live`);
+  await wctx.close();
+}
+
 // v37: after-game review on a player's phone. No card before a recent evening → he runs one (8
 // players) and ends it → "איך שיחקו הערב?" on his home → the sheet lists the 7 others with avatars →
 // three chips → "שליחה" → review_evening with exactly those votes → reopened, his votes are back

@@ -3,43 +3,19 @@ import { ATTR_KEYS, evaluate } from '../engine';
 import { ATTR_LABELS } from '../i18n';
 import { keeperAt, shiftOf, startSession } from '../match/match';
 import { teamMembers } from '../state/history';
-import { FIELD_POSITIONS } from '../state/positions';
 import { engineOptions, noGKIds, teamLook, type AppState, type GameResult, type Player } from '../state/model';
 import { isResultStale, useStore } from '../state/store';
 import { buildShareText, copyText, downloadBlob, shareFile, TEAMS_TITLE, type ShareTeam } from '../share';
 import { teamsImage, type ImageTeam } from '../shareImage';
 import { useUi } from './App';
-import { CardBadges, Empty, ScoreMeter, Sheet } from './components';
+import { Empty, ScoreMeter, Sheet } from './components';
 import { GkOrderButton, GkOrderSheet, useGkOrderSheet } from './GkOrder';
 import { Icon } from './icons';
 import { LateSheet } from './LateSheet';
 import { LeaveSheet } from './LeaveSheet';
 import { rerollTeams, splitTeams } from './split';
-import { Avatar } from '../photos/Avatar';
+import { SwapTeams, type Sel } from './SwapTeams';
 import { teamTotals } from '../state/splitCore';
-
-type Sel = { kind: 'team'; i: number } | { kind: 'sub'; id: string } | null;
-
-/** "🛡️2 🔄1 ⚡2": how many of a team's players are strong in each field position (a player can count twice). */
-function PositionLine({ members }: { members: Player[] }) {
-  const counts = FIELD_POSITIONS.map((x) => ({ ...x, n: members.filter((p) => p.positions?.includes(x.id)).length }));
-  return (
-    <span className="team-pos" aria-label={counts.map((c) => `${c.name} ${c.n}`).join(', ')}>
-      {counts.map((c) => (
-        <span key={c.id} aria-hidden="true" className={c.n ? '' : 'none'}>
-          {c.emoji}
-          {c.n}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function teamCounts(r: GameResult): number[] {
-  const c = new Array<number>(r.numTeams).fill(0);
-  r.assignment.forEach((t) => c[t]++);
-  return c;
-}
 
 /** Live evaluation of a result against current ratings and settings. */
 export function evaluateResult(state: AppState, r: GameResult, assignment = r.assignment) {
@@ -120,13 +96,9 @@ export function TeamsScreen() {
     );
   }
 
-  const { players, ev } = data;
+  const { ev } = data;
   const byId = new Map(state.players.map((p) => [p.id, p]));
   const k = r.numTeams;
-  const counts = teamCounts(r);
-  const indexOf = new Map(r.playerIds.map((id, i) => [id, i]));
-  // Only when someone in the split has a field position; otherwise the line would be all zeros.
-  const showPositions = players.some((p) => p.positions?.length);
   const stale = isResultStale(state);
   const edited = r.assignment.some((t, i) => t !== r.generated[i]);
   const animKey = `${r.createdAt}-${r.shown.length}`;
@@ -135,30 +107,6 @@ export function TeamsScreen() {
   const noGK = noGKIds(state.players);
   // v20: one number per team, the same one a player sees when he makes teams.
   const totals = teamTotals(r.playerIds, r.assignment, k, state.players, state.settings.weights);
-
-  const tapMember = (i: number) => {
-    if (sel?.kind === 'sub') {
-      const a = nameOf(sel.id);
-      dispatch({ type: 'swapSub', subId: sel.id, i });
-      setSel(null);
-      return notify(`${a} נכנס במקום ${players[i].name}`);
-    }
-    if (!sel) return setSel({ kind: 'team', i });
-    if (sel.i === i) return setSel(null);
-    if (r.assignment[sel.i] === r.assignment[i]) return setSel({ kind: 'team', i });
-    dispatch({ type: 'swap', i: sel.i, j: i });
-    notify(`${players[sel.i].name} ⇄ ${players[i].name}`);
-    setSel(null);
-  };
-  const tapSub = (id: string) => {
-    if (sel?.kind === 'team') {
-      const out = players[sel.i].name;
-      dispatch({ type: 'swapSub', subId: id, i: sel.i });
-      setSel(null);
-      return notify(`${nameOf(id)} נכנס במקום ${out}`);
-    }
-    setSel(sel?.kind === 'sub' && sel.id === id ? null : { kind: 'sub', id });
-  };
 
   const eveningStarted = !!state.match && (state.match.history.length > 0 || state.match.goals.length > 0 || state.match.clock.elapsedMs > 0 || state.match.clock.running);
   const reroll = async () => {
@@ -226,81 +174,27 @@ export function TeamsScreen() {
         </ul>
       )}
 
-      <p className="hint center" aria-live="polite">
-        {sel === null
-          ? 'רוצים לשנות? נוגעים בשחקן ואז בשחקן מקבוצה אחרת'
-          : sel.kind === 'team'
-            ? `${players[sel.i].name} נבחר · עכשיו שחקן מקבוצה אחרת`
-            : `${nameOf(sel.id)} נבחר · במקום מי הוא נכנס?`}
-      </p>
-
-      <div className="team-grid" key={animKey}>
-        {Array.from({ length: k }, (_, t) => {
-          const look = teamLook(state.settings, t);
-          // Rotating keepers: a plain list (the order is in "סדר שוערים"). Fixed: the keeper first, with 🧤.
-          const order = rotate
-            ? r.playerIds.filter((_, i) => r.assignment[i] === t)
-            : (r.gkOrder[t]?.length ? r.gkOrder[t] : r.playerIds.filter((_, i) => r.assignment[i] === t)).filter((id) => r.assignment[indexOf.get(id) ?? -1] === t);
-          // With a queue, any short team (the one outside, or one that lost a player) borrows from the loser.
-          const short = counts[t] < r.teamSize && k > 2;
-          return (
-            <article key={t} className={`team ${t >= 2 ? 'waiting' : ''}`} style={{ '--team': look.color, '--t': t } as React.CSSProperties} aria-label={look.the}>
-              <header>
-                <h2>{look.name}</h2>
-                <span className="team-sub">
-                  {t < 2 ? 'פותחים' : `בתור #${t - 1}`}
-                  {short && ` · משלימים ${r.teamSize - counts[t]}`}
-                  {` · כוח ${totals[t]}`}
-                </span>
-                {showPositions && <PositionLine members={order.map((id) => byId.get(id)!).filter(Boolean)} />}
-              </header>
-              <ol>
-                {order.map((id, slot) => {
-                  const i = indexOf.get(id)!;
-                  const p = byId.get(id)!;
-                  const isSel = sel?.kind === 'team' && sel.i === i;
-                  const isTarget = sel !== null && !(sel.kind === 'team' && r.assignment[sel.i] === t);
-                  return (
-                    <li key={id} style={{ '--i': slot + t * 2 } as React.CSSProperties}>
-                      <button type="button" className={`member ${isSel ? 'sel' : ''} ${isTarget ? 'target' : ''}`} aria-pressed={isSel} onClick={() => tapMember(i)}>
-                        {!rotate && (
-                          <span className="slot" aria-label={slot === 0 && p.canGK ? 'שוער' : undefined}>
-                            {slot === 0 && p.canGK ? '🧤' : ''}
-                          </span>
-                        )}
-                        <Avatar player={p} size={24} />
-                        <span className="name">{p.name}</span>
-                        <CardBadges cards={p.cards} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </article>
-          );
-        })}
-      </div>
-      {rotate ? <GkOrderButton onClick={() => setGkOpen(true)} /> : <p className="hint center small">🧤 השוער הקבוע של כל קבוצה</p>}
-
-      {r.subIds.length > 0 && (
-        <div className="bench">
-          <span className="label">מחליפים</span>
-          {r.subIds.map((id) => (
-            <button key={id} type="button" className={`member chip ${sel?.kind === 'sub' && sel.id === id ? 'sel' : ''}`} onClick={() => tapSub(id)}>
-              {byId.get(id) && <Avatar player={byId.get(id)!} size={28} />}
-              {nameOf(id)}
-            </button>
-          ))}
-          {sel === null && <p className="hint small bench-hint">להכנסה: נוגעים במחליף ואז בשחקן שיוצא</p>}
-          {sel?.kind === 'sub' && (
+      <SwapTeams
+        r={r}
+        settings={state.settings}
+        players={state.players}
+        sel={sel}
+        setSel={setSel}
+        onSwap={(i, j) => dispatch({ type: 'swap', i, j })}
+        onSwapSub={(subId, i) => dispatch({ type: 'swapSub', subId, i })}
+        totals={totals}
+        animKey={animKey}
+        afterGrid={rotate ? <GkOrderButton onClick={() => setGkOpen(true)} /> : <p className="hint center small">🧤 השוער הקבוע של כל קבוצה</p>}
+        benchExtra={
+          sel?.kind === 'sub' && (
             <p className="bench-hint">
               <button type="button" className="text-btn" onClick={() => setAdding(sel.id)}>
                 להוסיף לקבוצה…
               </button>
             </p>
-          )}
-        </div>
-      )}
+          )
+        }
+      />
 
       <div className="dock">
         <button type="button" className="btn btn-hero btn-block" onClick={startMatch}>
