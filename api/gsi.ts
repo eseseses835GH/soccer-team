@@ -1,23 +1,17 @@
-// Vercel Function: Google sign-in in redirect mode (iPhone/iPad and in-app browsers, v16).
-// Google posts the ID token here (`credential`) with a CSRF value (`g_csrf_token`, also set as a
-// cookie by Google's script: double-submit). We hand the token to the app in the hash, which never
-// reaches a server: 303 → /#gsi=<token>. The app then sends it with the raw nonce to Supabase
-// (signInWithIdToken), which checks the signature, audience and nonce. Nothing is logged or stored.
-// Failures go back to the app too (#gsi_error=…), so nobody is left on a blank page.
+// Vercel Function: the way back from Google's sign-in page (v39; v16 used Google's GIS script).
+// The app sends the page to Google with response_mode=form_post; Google posts the ID token
+// (`id_token`) and our `state` here. We hand both to the app in the hash, which never reaches a
+// server: 303 → /#gsi=<token>&gsi_state=<state>. The app checks the state against what it saved
+// before leaving, then sends the token with the raw nonce to Supabase (signInWithIdToken), which
+// checks the signature, audience and nonce. Nothing is logged or stored. Failures go back to the
+// app too (#gsi_error=cancel|google|bad), so nobody is left on a blank page.
 
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_TOKEN = 8192;
+const STATE = /^[A-Za-z0-9_-]{8,128}$/;
 
 const headers = (extra: Record<string, string>) => ({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...extra });
 const back = (hash: string) => new Response(null, { status: 303, headers: headers({ Location: `/${hash}` }) });
-
-function cookie(header: string | null, name: string): string {
-  for (const part of (header ?? '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
-  }
-  return '';
-}
 
 async function handle(req: Request): Promise<Response> {
   if (req.method !== 'POST')
@@ -31,11 +25,13 @@ async function handle(req: Request): Promise<Response> {
   } catch {
     return back('#gsi_error=bad');
   }
-  const credential = form.get('credential');
-  const csrf = form.get('g_csrf_token');
-  if (typeof csrf !== 'string' || !csrf || csrf !== cookie(req.headers.get('cookie'), 'g_csrf_token')) return back('#gsi_error=csrf');
-  if (typeof credential !== 'string' || credential.length > MAX_TOKEN || !JWT.test(credential)) return back('#gsi_error=bad');
-  return back(`#gsi=${credential}`);
+  const error = form.get('error');
+  if (typeof error === 'string' && error) return back(error === 'access_denied' ? '#gsi_error=cancel' : '#gsi_error=google');
+  const token = form.get('id_token');
+  const state = form.get('state');
+  if (typeof token !== 'string' || token.length > MAX_TOKEN || !JWT.test(token)) return back('#gsi_error=bad');
+  if (typeof state !== 'string' || !STATE.test(state)) return back('#gsi_error=bad');
+  return back(`#gsi=${token}&gsi_state=${state}`);
 }
 
 export const POST = handle;

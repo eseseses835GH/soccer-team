@@ -1615,30 +1615,40 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await octx.close();
 }
 
-// 14. "המשך עם Google" on our own page (v11): Google's script loads only when the login sheet opens;
-// its credential and the raw nonce go to Supabase's id_token grant (the nonce Google got is its
-// SHA-256); an invite opened before logging in is then joined. GIS and Supabase are stubbed here.
+// Google's sign-in page, faked (v39): records the address the app sent the page to, then does what
+// Google does with response_mode=form_post: posts id_token + state (or error) to redirect_uri.
+// `hold`: a promise the page waits on first (to see the spinner while "Google" is loading).
+const fakeGoogle = (st, opts = {}) => async (route) => {
+  const u = new URL(route.request().url());
+  st.googleHits = (st.googleHits ?? 0) + 1;
+  if (u.pathname !== '/o/oauth2/v2/auth') return route.abort();
+  st.google = Object.fromEntries(u.searchParams);
+  if (opts.hold) await opts.hold;
+  const fields = opts.cancel ? { error: 'access_denied', state: st.google.state } : { id_token: opts.token ?? 'stub.google.token', state: opts.badState ? 'someone-elses-state' : st.google.state };
+  const inputs = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${v}">`).join('');
+  await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><form method="POST" action="${st.google.redirect_uri}">${inputs}</form><script>document.forms[0].submit()</script>` });
+};
+
+// 14. "המשך עם Google" (v39; v11 used Google's own GIS button): our own button is there, final, the
+// moment the sheet opens — no Google script, no Google iframe. A tap shows a spinner right away and
+// sends the page to Google's sign-in with the right parameters; Google posts the token to our
+// /api/gsi (the real handler) → #gsi= with the state → id_token grant with the raw nonce whose
+// SHA-256 Google got → logged in, and the invite opened before logging in is joined.
 {
-  const gctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { handleGsi } = await import('./gsi-route.mjs');
+  const st = {};
+  const gctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const pg = await gctx.newPage();
-  pg.on('pageerror', (e) => errors.push(`gis: ${e.message}`));
-  const gisLoads = [];
+  pg.on('pageerror', (e) => errors.push(`google: ${e.message}`));
+  await pg.exposeFunction('__gbtn', (d) => (st.during ??= d));
   let tokenBody = null;
   let joined = null;
-  await pg.route('https://accounts.google.com/**', (route) => {
-    gisLoads.push(route.request().url());
-    route.fulfill({
-      status: 200,
-      contentType: 'text/javascript',
-      body: `window.__gis = { inits: [], opts: null };
-        window.google = { accounts: { id: {
-          initialize(c) { window.__gis.inits.push({ client_id: c.client_id, nonce: c.nonce }); window.__gis.cb = c.callback; },
-          renderButton(el, o) { window.__gis.opts = o; el.textContent = ''; const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Google (stub)'; b.onclick = () => window.__gis.cb({ credential: 'stub.id.token' }); el.appendChild(b); },
-        } } };`,
-    });
-  });
-  await pg.routeWebSocket(/supabase\.co/, () => {});
-  await pg.route(/supabase\.co/, async (route) => {
+  let release;
+  const hold = new Promise((r) => (release = r));
+  await gctx.route('https://accounts.google.com/**', fakeGoogle(st, { hold }));
+  await gctx.route('**/api/gsi', (r) => handleGsi(r, st));
+  await gctx.routeWebSocket(/supabase\.co/, () => {});
+  await gctx.route(/supabase\.co/, async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -1669,45 +1679,81 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
     }
     return json(null);
   });
-  await pg.goto(base);
-  await pg.waitForTimeout(400);
-  assert(gisLoads.length === 0, `gis: Google's script isn't loaded before the login sheet (${gisLoads})`);
   await pg.goto(base + '#join=TOKEN123');
   await pg.reload();
+  // The moment the sheet is there, so is our button, enabled, with the G logo; nothing from Google.
+  await pg.locator('.sheet').waitFor({ timeout: 10000 });
+  const first = await pg.evaluate(() => {
+    const b = document.querySelector('.sheet .g-btn');
+    return { btn: !!b, enabled: !!b && !b.disabled, logo: !!b?.querySelector('.g-logo'), text: b?.textContent.trim(), iframes: document.querySelectorAll('iframe').length };
+  });
+  assert(first.btn && first.enabled && first.logo && first.text === 'המשך עם Google' && first.iframes === 0, `google: our button from the first frame ${JSON.stringify(first)}`);
   await pg.waitForFunction(() => document.querySelector('.sheet .lead')?.textContent.includes('״מוזמנים״'), null, { timeout: 10000 }).catch(() => errors.push('invite: the login sheet names the group'));
-  await pg.getByRole('button', { name: 'Google (stub)' }).click({ timeout: 10000 });
-  await pg.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 10000 }).catch(() => errors.push('gis: the login sheet stays open after Google'));
-  const gis = await pg.evaluate(() => window.__gis);
-  const init = gis.inits.at(-1);
-  assert(gisLoads.length === 1 && gisLoads[0].startsWith('https://accounts.google.com/gsi/client'), `gis: script loaded once (${gisLoads})`);
-  assert(/^826193645474-.*\.apps\.googleusercontent\.com$/.test(init?.client_id ?? ''), `gis: client id ${init?.client_id}`);
-  assert(gis.opts?.text === 'continue_with' && gis.opts?.locale === 'he' && gis.opts?.theme === 'outline', `gis: button options ${JSON.stringify(gis.opts)}`);
-  assert(tokenBody?.provider === 'google' && tokenBody?.id_token === 'stub.id.token', `gis: id_token grant ${JSON.stringify(tokenBody)}`);
-  assert(!!tokenBody?.nonce && tokenBody.nonce !== init?.nonce && createHash('sha256').update(tokenBody.nonce).digest('hex') === init?.nonce, 'gis: raw nonce to Supabase, its SHA-256 to Google');
+  await pg.waitForTimeout(600);
+  assert(!st.googleHits && !(await pg.locator('iframe, script[src*="accounts.google.com"]').count()), `google: no Google script or iframe before the tap (${st.googleHits})`);
+  // While "Google" is held, Playwright waits for the pending navigation before evaluating, so the
+  // page reports the button itself, a frame after it turned busy.
+  const box = () => {
+    const b = document.querySelector('.sheet .g-btn');
+    const r = b?.getBoundingClientRect();
+    return { w: r?.width, h: r?.height, busy: b?.getAttribute('aria-busy'), spin: !!b?.querySelector('.g-spin'), logo: !!b?.querySelector('.g-logo') };
+  };
+  const before = await pg.evaluate(`(${box})()`);
+  await pg.evaluate(`(() => {
+    const b = document.querySelector('.sheet .g-btn');
+    new MutationObserver(() => b.getAttribute('aria-busy') === 'true' && requestAnimationFrame(() => window.__gbtn((${box})()))).observe(b, { attributes: true, subtree: true, childList: true });
+  })()`);
+  await pg.getByRole('button', { name: 'המשך עם Google' }).click({ noWaitAfter: true }); // "Google" is held: don't wait for the navigation
+  for (let i = 0; i < 40 && !st.during; i++) await new Promise((r) => setTimeout(r, 50));
+  const during = st.during ?? {};
+  assert(during.busy === 'true' && during.spin && !during.logo, `google: a spinner right after the tap ${JSON.stringify(during)}`);
+  assert(Math.abs(before.w - during.w) < 1 && Math.abs(before.h - during.h) < 1, `google: the button keeps its size with the spinner ${JSON.stringify([before, during])}`);
+  for (let i = 0; i < 40 && !st.google; i++) await new Promise((r) => setTimeout(r, 50));
+  const g = st.google ?? {};
+  assert(/^826193645474-.*\.apps\.googleusercontent\.com$/.test(g.client_id ?? ''), `google: client id ${g.client_id}`);
+  assert(g.response_type === 'id_token' && g.response_mode === 'form_post' && g.scope === 'openid email profile' && g.prompt === 'select_account', `google: request ${JSON.stringify(g)}`);
+  assert(g.redirect_uri === new URL('/api/gsi', base).href && /^[0-9a-f]{64}$/.test(g.nonce ?? '') && /^[A-Za-z0-9_-]{16,}$/.test(g.state ?? ''), `google: redirect_uri / nonce / state ${JSON.stringify(g)}`);
+  release();
+  await pg.waitForURL((u) => u.origin === new URL(base).origin && !u.pathname.startsWith('/api/'), { timeout: 10000 }).catch(() => errors.push('google: not back in the app'));
   await pg.waitForFunction(() => document.body.textContent.includes('הצטרפתם לקבוצה'), null, { timeout: 10000 }).catch(() => {});
-  assert(joined?.p_token === 'TOKEN123', `gis: the invite is joined after logging in (${JSON.stringify(joined)})`);
-  console.log(`google: id_token + nonce ok, invite ${joined?.p_token} joined`);
+  assert(st.gsi?.status === 303 && st.gsi?.cacheControl === 'no-store', `google: /api/gsi answered ${JSON.stringify(st.gsi)}`);
+  assert(tokenBody?.provider === 'google' && tokenBody?.id_token === 'stub.google.token', `google: id_token grant ${JSON.stringify(tokenBody)}`);
+  assert(!!tokenBody?.nonce && createHash('sha256').update(tokenBody.nonce).digest('hex') === g.nonce, 'google: raw nonce to Supabase, its SHA-256 to Google');
+  assert(joined?.p_token === 'TOKEN123', `google: the invite is joined after logging in (${JSON.stringify(joined)})`);
+  assert(!/gsi|id_token/.test(await pg.evaluate(() => location.href)), 'google: address clean');
+  console.log(`google: our button → accounts.google.com → /api/gsi → id_token + nonce ok, invite ${joined?.p_token} joined`);
   await gctx.close();
 
-  // Google's script can't load: the old button (through Supabase) with a short note.
-  const fctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  // iPhone home screen (navigator.standalone): the same button goes through Supabase's page (kept from v11).
+  const fctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const fp = await fctx.newPage();
-  fp.on('pageerror', (e) => errors.push(`gis fallback: ${e.message}`));
-  await fp.route('https://accounts.google.com/**', (r) => r.abort());
-  await fp.route(/supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"external":{"google":true,"email":true}}' }));
+  fp.on('pageerror', (e) => errors.push(`google home screen: ${e.message}`));
+  await fp.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+  let authorize = null;
+  const fs = {};
+  await fctx.route('https://accounts.google.com/**', fakeGoogle(fs));
+  await fctx.route(/supabase\.co/, (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.endsWith('/auth/v1/authorize')) {
+      authorize = Object.fromEntries(u.searchParams);
+      return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>supabase</p>' });
+    }
+    return r.fulfill({ status: 200, contentType: 'application/json', body: '{"external":{"google":true,"email":true}}' });
+  });
   await fp.goto(base + '#settings');
   await fp.getByRole('button', { name: 'התחברות', exact: true }).click();
-  await fp.getByText('Google לא נטען כאן').waitFor({ timeout: 10000 }).catch(() => errors.push('gis fallback: no note when Google fails to load'));
-  assert(await fp.getByRole('button', { name: 'המשך עם Google' }).isEnabled(), 'gis fallback: the redirect button works');
+  await fp.getByRole('button', { name: 'המשך עם Google' }).click();
+  await fp.waitForURL(/\/auth\/v1\/authorize/, { timeout: 10000 }).catch(() => errors.push('google home screen: not sent to Supabase'));
+  assert(authorize?.provider === 'google' && !fs.googleHits, `google home screen: Supabase's flow ${JSON.stringify(authorize)}`);
   await fctx.close();
 }
 
 // 14b. Login fixes from a real iPhone (v16), on a mocked Supabase and Google.
 // Email link: asked for in one browser, opened in another (implicit flow: the session is in the
 // link) → logged in there, the address cleaned, the invite that rode along joined. An expired link
-// says so. iPhone Safari: Google's button redirects to our /api/gsi (the real handler, api/gsi.ts),
+// says so. iPhone Safari: Google's page posts to our /api/gsi (the real handler, api/gsi.ts),
 // which hands the token back as #gsi= → id_token grant with the raw nonce. A refused token or a
-// failed CSRF check says so in Hebrew, never a blank page.
+// state this tab didn't save says so in Hebrew, never a blank page; closing Google says nothing.
 {
   const { handleGsi } = await import('./gsi-route.mjs');
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -1790,46 +1836,35 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(!/error/.test(await ep.evaluate(() => location.href)), 'expired link: address clean');
   await ectx.close();
 
-  // iPhone Safari: Google's button in redirect mode → POST /api/gsi → #gsi= → id_token grant.
+  // iPhone Safari: the same full-page trip → POST /api/gsi → #gsi= → id_token grant; back on the
+  // same screen. A refused token, a state this tab didn't save, or closing Google's page.
   const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-  const gisStub = `window.__gis = { inits: [] };
-    window.google = { accounts: { id: {
-      initialize(c) { window.__gis.inits.push({ client_id: c.client_id, nonce: c.nonce, ux_mode: c.ux_mode, login_uri: c.login_uri, callback: typeof c.callback }); localStorage.setItem('__gisInit', JSON.stringify(window.__gis.inits.at(-1))); },
-      renderButton(el) { el.textContent = ''; const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Google (stub)';
-        b.onclick = () => { const c = window.__gis.inits.at(-1); document.cookie = 'g_csrf_token=' + (window.__csrfCookie ?? 'csrf1') + '; path=/';
-          const f = document.createElement('form'); f.method = 'POST'; f.action = c.login_uri;
-          for (const [k, v] of [['credential', 'stub.ios.token'], ['g_csrf_token', 'csrf1']]) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
-          document.body.appendChild(f); f.submit(); };
-        el.appendChild(b); },
-    } } };`;
   const iosRun = async (label, opts) => {
     const st = { refuse: !!opts.refuse };
     const ictx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: IPHONE, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    await ictx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: gisStub }));
+    await ictx.route('https://accounts.google.com/**', fakeGoogle(st, { token: 'stub.ios.token', badState: opts.badState, cancel: opts.cancel }));
     await ictx.route('**/api/gsi', (r) => handleGsi(r, st));
     await sbMock(ictx, st);
     const ip = await ictx.newPage();
     ip.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
-    if (opts.badCookie) await ip.addInitScript(() => (window.__csrfCookie = 'other'));
     await ip.goto(base + '#settings');
     await ip.getByRole('button', { name: 'התחברות', exact: true }).click();
-    await ip.getByRole('button', { name: 'Google (stub)' }).click({ timeout: 10000 });
-    await ip.waitForURL((u) => !u.pathname.startsWith('/api/'), { timeout: 10000 }).catch(() => errors.push(`${label}: stuck on /api/gsi`));
+    await ip.getByRole('button', { name: 'המשך עם Google' }).click({ timeout: 10000 });
+    await ip.waitForURL((u) => u.origin === new URL(base).origin && !u.pathname.startsWith('/api/'), { timeout: 10000 }).catch(() => errors.push(`${label}: stuck on the way back`));
     await ip.waitForTimeout(300);
-    const r = { ip, ictx, st, init: await ip.evaluate(() => JSON.parse(localStorage.getItem('__gisInit') ?? 'null')), url: await ip.evaluate(() => location.href) };
-    assert(r.init?.ux_mode === 'redirect' && r.init?.login_uri === new URL('/api/gsi', base).href && r.init?.callback === 'undefined', `${label}: GIS redirect mode ${JSON.stringify(r.init)}`);
+    const r = { ip, ictx, st, url: await ip.evaluate(() => location.href) };
     assert(!/gsi/.test(r.url) && r.url.endsWith('#settings'), `${label}: back on the same screen, address clean (${r.url})`);
     assert(st.gsi?.status === 303 && st.gsi?.cacheControl === 'no-store', `${label}: /api/gsi answered ${JSON.stringify(st.gsi)}`);
     return r;
   };
   {
-    const { ip, ictx, st, init } = await iosRun('ios google', {});
+    const { ip, ictx, st } = await iosRun('ios google', {});
     await ip.waitForFunction(() => Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)), null, { timeout: 10000 }).catch(() => errors.push('ios google: not logged in'));
     assert(st.idToken?.provider === 'google' && st.idToken?.id_token === 'stub.ios.token', `ios google: id_token grant ${JSON.stringify(st.idToken)}`);
-    assert(!!st.idToken?.nonce && createHash('sha256').update(st.idToken.nonce).digest('hex') === init?.nonce, 'ios google: raw nonce (kept across the redirect) to Supabase, its SHA-256 to Google');
+    assert(!!st.idToken?.nonce && createHash('sha256').update(st.idToken.nonce).digest('hex') === st.google?.nonce, 'ios google: raw nonce (kept across the trip) to Supabase, its SHA-256 to Google');
     await ip.getByRole('button', { name: 'לדף שלי' }).waitFor({ timeout: 5000 }).catch(() => errors.push('ios google: settings do not show the account'));
     await ictx.close();
-    console.log('ios google: redirect → /api/gsi → id_token + nonce ok');
+    console.log('ios google: accounts.google.com → /api/gsi → id_token + nonce ok');
   }
   {
     const { ip, ictx } = await iosRun('ios google refused', { refuse: true });
@@ -1838,9 +1873,15 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
     await ictx.close();
   }
   {
-    const { ip, ictx, st } = await iosRun('ios google csrf', { badCookie: true });
-    await ip.getByText('ההתחברות עם Google לא הצליחה. נסו שוב, או התחברו עם מייל').waitFor({ timeout: 8000 }).catch(() => errors.push('ios google csrf: no Hebrew message'));
-    assert(!st.idToken, 'ios google csrf: no token sent to Supabase');
+    const { ip, ictx, st } = await iosRun('ios google state', { badState: true });
+    await ip.getByText('ההתחברות עם Google לא הצליחה. נסו שוב, או התחברו עם מייל').waitFor({ timeout: 8000 }).catch(() => errors.push('ios google state: no Hebrew message'));
+    assert(!st.idToken, 'ios google state: a token with a foreign state is not sent to Supabase');
+    await ictx.close();
+  }
+  {
+    const { ip, ictx, st } = await iosRun('ios google cancel', { cancel: true });
+    await ip.waitForTimeout(800);
+    assert(!st.idToken && !(await ip.locator('.toast.show').count()) && !(await sessionStored(ip)), 'ios google cancel: closing Google says nothing, not logged in');
     await ictx.close();
   }
 }
