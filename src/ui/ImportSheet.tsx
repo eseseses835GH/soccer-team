@@ -3,7 +3,7 @@
 // without levels are picked from a checklist, then rated one by one (DECISIONS → v14).
 import { useEffect, useRef, useState } from 'react';
 import type { Position } from '../engine';
-import { applyCards } from '../state/cards';
+import { MAX_CARDS, applyCards, toggleCard, type CardId } from '../state/cards';
 import { ROSTER_TEMPLATE, parseBackup, parseRoster, restoreBackup, type ParsedRoster } from '../state/io';
 import { newId, type Player } from '../state/model';
 import { nextStep, rateStep, roundDone, startRound, type Round } from '../state/quickRate';
@@ -13,7 +13,7 @@ import { downloadText } from '../share';
 import { usePlayerVotes } from '../sync/OrganizerSync';
 import { useVoterId } from '../sync/SyncProvider';
 import { useUi } from './App';
-import { CardBadges, PositionBadges, PositionPicker, Sheet } from './components';
+import { CardBadges, CardPicker, PositionBadges, PositionPicker, Sheet } from './components';
 import { Icon } from './icons';
 import { usePlayerGate } from './useGate';
 
@@ -257,6 +257,7 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   const playerVotes = usePlayerVotes().rows;
   const [gk, setGk] = useState(false);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [cards, setCards] = useState<CardId[]>([]);
   const p = roundDone(round) ? undefined : state.players.find((x) => x.id === round.ids[round.at]);
 
   useEffect(() => {
@@ -268,10 +269,11 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   const next = () => {
     setGk(false);
     setPositions([]);
+    setCards([]);
     onRound(nextStep(round, state.players));
   };
   const rate = (level: number) => {
-    dispatch({ type: 'updatePlayer', player: rateStep(p, level, gk, positions, voter, playerVotes) });
+    dispatch({ type: 'updatePlayer', player: rateStep(cards.length ? { ...p, cards } : p, level, gk, positions, voter, playerVotes) });
     next();
   };
 
@@ -293,6 +295,13 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
             setPositions(ps);
           }}
         />
+        <details key={`more-${p.id}`} className="fold more">
+          <summary>מתקדם</summary>
+          <span className="label first">
+            איזה שחקן הוא? <small>עד {MAX_CARDS}</small>
+          </span>
+          <CardPicker value={cards} onToggle={(id) => setCards((c) => toggleCard(c, id))} />
+        </details>
         <div className="rate-levels" role="radiogroup" aria-label={`רמה של ${p.name}`}>
           {LEVELS.map((n) => (
             <button key={n} type="button" role="radio" aria-checked={false} onClick={() => rate(n)}>
