@@ -95,7 +95,7 @@ export function HomeScreen() {
       dispatch({ type: 'addPlayer', player: p, present: !state.result });
       if (state.result) setArrived(p);
       else notify(`${p.name} נוסף כאורח`);
-    });
+    }, { present: !state.result });
     return null;
   };
 

@@ -2096,7 +2096,7 @@ if (SB_URL) {
 }
 
 // 20b. v39: the fast start. A fresh phone → "בואו נתחיל" → paste 10 names (a numbered WhatsApp list and a
-// phone number) → past the free 4 the login → "בואו נדרג אותם" one tap each (rate three, skip one,
+// phone number) → past the free 4 the login → "בוא נדרג אותם" one tap each (rate three, skip one,
 // "סיום") → home with all 10 ticked, no tour offer on top → "עושים כוחות".
 {
   const sc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, nudges: true });
@@ -2112,7 +2112,7 @@ if (SB_URL) {
   await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
   await paste.getByRole('button', { name: 'הוספה (10)' }).click();
   await loginInSheet(sp);
-  const rate = sp.getByRole('dialog', { name: 'בואו נדרג אותם' });
+  const rate = sp.getByRole('dialog', { name: 'בוא נדרג אותם' });
   await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('start: no rating after adding'));
   assert((await rate.locator('.rate-progress').textContent()) === '1/10' && (await rate.locator('.rate-name').textContent()) === 'אלי', 'start: rating starts at 1/10 אלי');
   for (const lvl of ['8', '3', '6']) await rate.getByRole('radio', { name: lvl, exact: true }).click();
@@ -2133,6 +2133,62 @@ if (SB_URL) {
   await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams'));
   assert((await sp.locator('.team').count()) >= 2, 'start: teams made');
   await sc.close();
+}
+
+// 20b1. v39: the names survive a login that reloads the page (Google redirect, the email link in a new
+// tab). Paste 6 names → the login sheet; closing it keeps the text and adds nothing; again → "logged in"
+// in another load (a stored session, as after the redirect) → the 6 are added once, "בוא נדרג אותם"
+// opens, and when done all 6 are ticked; the group goes to the cloud with them.
+{
+  const kc = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const kcloud = cloudServer();
+  await cloudRoutes(kc, kcloud);
+  const kp = await kc.newPage();
+  kp.on('pageerror', (e) => errors.push(`keep names: ${e.message}`));
+  await kp.goto(base);
+  await kp.getByRole('button', { name: 'הוספת שחקנים' }).click();
+  const paste = kp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+  const names = ['אלי', 'דני', 'יוסי', 'נועם', 'ליאור', 'עומר'];
+  await paste.getByLabel('השמות').fill(names.join('\n'));
+  await paste.getByRole('button', { name: 'הוספה (6)' }).click();
+  const login = kp.getByRole('dialog', { name: 'התחברות' });
+  await login.waitFor({ timeout: 5000 }).catch(() => errors.push('keep names: no login sheet past 4'));
+  const pending = () => kp.evaluate(() => JSON.parse(localStorage.getItem('kochot:pendingAdd')));
+  assert((await pending())?.players?.length === 6, 'keep names: the 6 are kept on the phone before the login');
+  await login.getByRole('button', { name: 'סגירה' }).click();
+  assert(!(await pending()), 'keep names: closing the login drops the pending add');
+  await paste.getByRole('button', { name: 'סגירה' }).click();
+  await kp.getByRole('button', { name: 'הוספת שחקנים' }).click();
+  assert((await paste.getByLabel('השמות').inputValue()) === names.join('\n'), 'keep names: the typed names are still in the box');
+  await paste.getByRole('button', { name: 'הוספה (6)' }).click();
+  await login.waitFor({ timeout: 5000 });
+  // The login finishes in a new page load (as after the Google redirect): a stored session, then reload.
+  await kp.evaluate(() => {
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const me = '00000000-0000-4000-8000-0000000000dd';
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const user = { id: me, aud: 'authenticated', role: 'authenticated', email: 'test@example.test', app_metadata: { provider: 'google' }, user_metadata: {}, created_at: '2026-10-21T10:00:00Z' };
+    const access_token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: me, exp, role: 'authenticated', aud: 'authenticated' })}.c2ln`;
+    localStorage.setItem('sb-cieyeoyuwddobrxjcffw-auth-token', JSON.stringify({ access_token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }));
+  });
+  await kp.reload();
+  const rate = kp.getByRole('dialog', { name: 'בוא נדרג אותם' });
+  await rate.waitFor({ timeout: 10000 }).catch(() => errors.push('keep names: no rating after the login reload'));
+  assert((await rate.locator('.rate-progress').textContent()) === '1/6', 'keep names: rating 1/6');
+  await rate.getByRole('radio', { name: '7', exact: true }).click();
+  await rate.getByRole('button', { name: 'סיום' }).click();
+  const roster = await kp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
+  assert(roster.length === 6 && names.every((n) => roster.some((p) => p.name === n)), `keep names: roster after login ${roster.map((p) => p.name)}`);
+  assert(roster.find((p) => p.name === 'אלי')?.attrs.overall === 7, 'keep names: the rating sticks');
+  assert((await kp.locator('ul.attend input:checked').count()) === 6, 'keep names: all 6 ticked for tonight');
+  assert(!(await pending()), 'keep names: the pending add is cleared');
+  await kp.reload();
+  await kp.waitForTimeout(800);
+  const again = await kp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.length);
+  assert(again === 6 && !(await kp.getByRole('dialog', { name: 'בוא נדרג אותם' }).count()), `keep names: nothing added twice (${again})`);
+  await kp.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups.some((g) => g.synced), null, { timeout: 8000 }).catch(() => errors.push('keep names: the group is not uploaded after login'));
+  assert([...kcloud.groups.values()].some((g) => g.data?.players?.length === 6), 'keep names: the cloud group has the 6');
+  await kc.close();
 }
 
 // 20a. v39: the tour across the screens. A fresh organizer → "סיור קצר" → a demo group with the sample

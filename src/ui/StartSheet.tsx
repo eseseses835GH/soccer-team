@@ -12,6 +12,8 @@ import { Sheet } from './components';
 import { ImportSheet, QuickRate } from './ImportSheet';
 import { usePlayerGate } from './useGate';
 
+export const RATE_TITLE = 'בוא נדרג אותם';
+
 /** Names from the box: a pasted WhatsApp chat / participants CSV, else one per line (levels kept). */
 export function pastedPlayers(text: string, roster: string[]): { players: Player[]; leveled: string[] } {
   const picked = pickNames(text);
@@ -26,12 +28,20 @@ export function pastedPlayers(text: string, roster: string[]): { players: Player
   return { players, leveled: [] };
 }
 
+/** What was typed, per group, while this page lives: closing the login sheet (or this one) keeps it. */
+const drafts = new Map<string, string>();
+
 export function StartSheet({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useStore();
   const { notify } = useUi();
   const groups = useGroups();
   const gate = usePlayerGate();
-  const [text, setText] = useState('');
+  const gid = groups.current.id;
+  const [text, setTextState] = useState(() => drafts.get(gid) ?? '');
+  const setText = (t: string) => {
+    drafts.set(gid, t);
+    setTextState(t);
+  };
   const [step, setStep] = useState<'paste' | 'file' | Round>('paste');
   const before = useRef(new Set(state.players.map((p) => p.id)));
   const { players, leveled } = pastedPlayers(text, state.players.map((p) => p.name));
@@ -53,19 +63,26 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
   };
 
   const add = () => {
-    gate(players, () => {
-      // After a login the roster may have changed meanwhile.
-      const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
-      const fresh = players.filter((p) => !taken.has(nameKey(p.name)));
-      for (const p of fresh) dispatch({ type: 'addPlayer', player: p });
-      const toRate = fresh.filter((p) => !leveled.includes(p.id)).map((p) => p.id);
-      if (toRate.length) setStep(startRound(toRate));
-      else finish();
-    });
+    const rate = players.filter((p) => !leveled.includes(p.id)).map((p) => p.id);
+    gate(
+      players,
+      () => {
+        drafts.delete(gid);
+        // After a login the roster may have changed meanwhile.
+        const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
+        const fresh = players.filter((p) => !taken.has(nameKey(p.name)));
+        for (const p of fresh) dispatch({ type: 'addPlayer', player: p });
+        const toRate = fresh.filter((p) => rate.includes(p.id)).map((p) => p.id);
+        if (toRate.length) setStep(startRound(toRate));
+        else finish();
+      },
+      // A login that reloads the page: ResumeAdd adds them, rates them and ticks them for tonight.
+      { rate, tonight: true },
+    );
   };
 
-  if (step === 'file') return <ImportSheet onClose={finish} />;
-  if (step !== 'paste') return <QuickRate title="בואו נדרג אותם" round={step} onRound={setStep} onClose={finish} />;
+  if (step === 'file') return <ImportSheet onClose={finish} tonight />;
+  if (step !== 'paste') return <QuickRate title={RATE_TITLE} round={step} onRound={setStep} onClose={finish} />;
 
   return (
     <Sheet title="מי משחק אצלכם?" onClose={onClose}>

@@ -25,9 +25,10 @@ interface ContactsManager {
 }
 const contacts = () => (typeof navigator !== 'undefined' ? (navigator as Navigator & { contacts?: ContactsManager }).contacts : undefined);
 
-const added = (n: number) => (n === 1 ? 'נוסף שחקן אחד' : `נוספו ${n} שחקנים`);
+export const added = (n: number) => (n === 1 ? 'נוסף שחקן אחד' : `נוספו ${n} שחקנים`);
 
-export function ImportSheet({ onClose, shared = false }: { onClose: () => void; shared?: boolean }) {
+/** `tonight`: opened from the fast start, which ticks everyone added (also after a login that reloads, ResumeAdd). */
+export function ImportSheet({ onClose, shared = false, tonight = false }: { onClose: () => void; shared?: boolean; tonight?: boolean }) {
   const { state, dispatch } = useStore();
   const { notify } = useUi();
   const groups = useGroups();
@@ -49,11 +50,15 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
   };
 
   const commit = (players: Player[]) =>
-    gate(players, () => {
-      for (const p of players) dispatch({ type: 'addPlayer', player: p });
-      notify(added(players.length));
-      onClose();
-    });
+    gate(
+      players,
+      () => {
+        for (const p of players) dispatch({ type: 'addPlayer', player: p });
+        notify(added(players.length));
+        onClose();
+      },
+      { tonight },
+    );
 
   const commitPicked = () => {
     if (!picked) return;
@@ -78,7 +83,7 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
       setPicked(null);
       if (fresh.length) setRound(startRound(fresh.map((p) => p.id)));
       else onClose();
-    });
+    }, { rate: players.map((p) => p.id), tonight });
   };
 
   const onBlob = async (file: Blob, name = '') => {
@@ -95,7 +100,7 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
           if (b.history?.length) dispatch({ type: 'mergeHistory', records: b.history });
           notify(r.added === 0 ? 'כל השחקנים מהקובץ כבר ברשימה' : added(r.added));
           onClose();
-        });
+        }, { backup: b, tonight });
         return;
       }
       const content = await readFileText(file);
