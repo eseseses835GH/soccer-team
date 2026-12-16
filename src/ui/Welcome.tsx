@@ -23,7 +23,7 @@ export function Welcome({ onStart, onSample, onClose }: { onStart: () => void; o
     fn();
   };
   return (
-    <Sheet title="פעם ראשונה בכוחות? 👋" onClose={done(onClose)}>
+    <Sheet title="פעם ראשונה בכוחות? 👋" onClose={done(onClose)} center>
       <ol className="welcome-steps">
         <li>
           <strong>מדביקים את השמות</strong> ונותנים לכל אחד רמה מ־1 עד 10.

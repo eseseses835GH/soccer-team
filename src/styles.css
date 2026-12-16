@@ -1876,6 +1876,23 @@ thead th {
 .sheet:focus {
   outline: none;
 }
+/* A sheet floating in the middle (the first-visit welcome). */
+.sheet-backdrop.center {
+  align-items: center;
+  padding: 20px;
+}
+.sheet-center {
+  max-inline-size: 400px;
+  padding: 16px 20px 20px;
+  border-radius: var(--r-lg);
+  animation: sheet-pop var(--dur-3) var(--ease-spring, var(--ease-out));
+}
+@keyframes sheet-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
 .sheet-grip {
   inline-size: 40px;
   block-size: 5px;

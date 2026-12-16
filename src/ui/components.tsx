@@ -233,7 +233,8 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
 }
 
 /** Bottom sheet dialog. Escape and backdrop close it; focus moves inside on open. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** `center`: floats in the middle of the screen (a welcome or a question) instead of rising from the bottom. */
+export function Sheet({ title, onClose, children, center = false }: { title: string; onClose: () => void; children: ReactNode; center?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -252,9 +253,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     };
   }, []);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-grip" aria-hidden="true" />
+    <div className={`sheet-backdrop${center ? ' center' : ''}`} onClick={onClose}>
+      <div className={`sheet${center ? ' sheet-center' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
+        {!center && <div className="sheet-grip" aria-hidden="true" />}
         <div className="sheet-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="סגירה" onClick={onClose}>
