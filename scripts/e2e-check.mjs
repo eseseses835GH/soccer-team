@@ -2133,6 +2133,7 @@ if (SB_URL) {
   assert((await now()) === '1/4 אלי 8', `wa back: 1/4 אלי at 8 (${await now()})`);
   assert((await rating.getByRole('button', { name: 'התקפה', exact: true }).getAttribute('aria-pressed')) === 'true', 'wa back: אלי keeps התקפה');
   assert(!(await rating.getByRole('button', { name: 'חזרה' }).count()), 'wa back: no "חזרה" on the first player');
+  await wp.waitForTimeout(300); // let the wheel settle on 8 first
   await pickLevel(rating, 9);
   await rating.getByRole('button', { name: 'הבא' }).click();
   await rating.getByRole('button', { name: 'הבא' }).click();
@@ -2142,6 +2143,7 @@ if (SB_URL) {
   // A skipped player can be rated on the way back.
   await rating.getByRole('button', { name: 'חזרה' }).click();
   assert((await now()) === '3/4 Ben 5', `wa back: back to skipped Ben (${await now()})`);
+  await wp.waitForTimeout(300);
   await pickLevel(rating, 7);
   await rating.getByRole('button', { name: 'הבא' }).click();
   assert((await rating.locator('.rate-progress').textContent()) === '4/4', 'wa back: on to 4/4');
