@@ -1155,3 +1155,8 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - **Removed from Settings:** "גיבוי" (download a backup file) and "נתונים" (load sample squad, wipe all data). Groups are saved on the server after login, so the user saw no need. The `clearAll` action went with it; `loadSample` stays (empty home / players screen, tour demo). Restoring an old backup file from "ייבוא רשימה" and old `#import=` links still work (`io.ts` untouched).
 - **Login sheet:** the line about groups being saved in Supabase is gone.
 - **Tests:** e2e 8 (no explanation text, one tap adds the rule, buttons wait for two players); e2e 10 builds the backup file from the stored state instead of downloading it, and checks Settings has no backup / data sections.
+## Quick rating: "חזרה" to the previous player (v42)
+User: when rating players, let me go back in the list.
+- A small "חזרה" link beside "סיום" under the buttons (hidden on the first player). It steps back to the previous player still in the roster (`prevStep` in `quickRate.ts`; deleted ones are passed over).
+- Every step now opens with what's already saved for him (`stepStart`): his level (in a synced group my own vote), keeper, positions, cards (the fold opens if he has cards). So going back shows the earlier pick and "הבא" replaces it — clearing cards or positions works too. A skipped player can be rated on the way back. A fresh player opens exactly as before (5, nothing marked).
+- The round is still one list with a pointer, so back then forward never doubles or loses anyone.

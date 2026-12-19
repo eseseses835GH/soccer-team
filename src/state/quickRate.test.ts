@@ -3,7 +3,7 @@ import { applyCards } from './cards';
 import { INITIAL_STATE, sanitizePlayer, type Player } from './model';
 import { makeBackup, parseBackup, parseRoster } from './io';
 import { cardScore } from '../photos/style';
-import { nextStep, rateStep, roundDone, startRound } from './quickRate';
+import { nextStep, prevStep, rateStep, roundDone, startRound, stepStart } from './quickRate';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -40,6 +40,33 @@ describe('quick rating round', () => {
     expect(rateStep(fresh('b'), 9, false, [], ME, [{ playerId: 'b', rater: OTHER, level: 5 }]).attrs.overall).toBe(9);
     const P2 = '00000000-0000-4000-8000-0000000000c2';
     expect(rateStep(fresh('b'), 9, false, [], ME, [{ playerId: 'b', rater: OTHER, level: 5 }, { playerId: 'b', rater: P2, level: 4 }]).attrs.overall).toBe(6);
+  });
+});
+
+describe('going back in the quick rating (v42)', () => {
+  it('"חזרה" steps back over deleted players; none before the first', () => {
+    const roster = [fresh('a'), fresh('c'), fresh('d')];
+    const r = { ids: ['a', 'b', 'c', 'd'], at: 2 };
+    expect(prevStep(r, roster).at).toBe(0); // 'b' is gone
+    const first = startRound(['a', 'c']);
+    expect(prevStep(first, roster)).toBe(first);
+    // back then forward lands on the same next player — nobody doubled or lost
+    expect(nextStep(prevStep({ ids: ['a', 'c', 'd'], at: 2 }, roster), roster).at).toBe(2);
+  });
+  it('a step opens with what was saved: level, keeper, positions, cards (my vote in a synced group)', () => {
+    const rated = rateStep({ ...fresh('a'), cards: ['beast'] }, 8.5, true, ['def'], null, []);
+    expect(stepStart(rated, null)).toEqual({ level: 8.5, gk: true, positions: ['def'], cards: ['beast'] });
+    expect(stepStart(fresh('b'), null)).toEqual({ level: 5, gk: false, positions: [], cards: [] });
+    const synced = rateStep({ ...fresh('c'), levelVotes: { [OTHER]: 4 } }, 8, false, [], ME, []);
+    expect(stepStart(synced, ME).level).toBe(8);
+    expect(stepStart(synced, null).level).toBe(6);
+  });
+  it('re-rating after going back replaces, not adds: cards can be cleared', () => {
+    const rated = rateStep({ ...fresh('a'), cards: ['beast'] }, 8, false, ['att'], null, []);
+    const again = rateStep({ ...rated, cards: [] }, 6, false, [], null, []);
+    expect(again.cards).toEqual([]);
+    expect(again.attrs).toEqual(applyCards(6, []));
+    expect(again.positions).toBeUndefined();
   });
 });
 

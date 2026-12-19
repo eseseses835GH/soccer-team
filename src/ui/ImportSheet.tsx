@@ -6,7 +6,7 @@ import type { Position } from '../engine';
 import { MAX_CARDS, applyCards, toggleCard, type CardId } from '../state/cards';
 import { ROSTER_TEMPLATE, parseBackup, parseRoster, restoreBackup, type ParsedRoster } from '../state/io';
 import { newId, type Player } from '../state/model';
-import { nextStep, rateStep, roundDone, startRound, type Round } from '../state/quickRate';
+import { nextStep, prevStep, rateStep, roundDone, startRound, stepStart, type Round } from '../state/quickRate';
 import { useGroups, useStore } from '../state/store';
 import { fromNames, isWhatsAppChat, nameKey, parseWhatsAppChat, pickNames, readFileText, takeShared, type PickedNames } from '../state/whatsapp';
 import { downloadText } from '../share';
@@ -246,15 +246,9 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
   );
 }
 
-/** One new player at a time: the level wheel (halves too), optional positions, then "הבא" saves — or skip (stays as is). */
+/** One new player at a time: the level wheel (halves too), optional positions, then "הבא" saves — or skip (stays as is); "חזרה" goes back one. */
 export function QuickRate({ round, onRound, onClose, title = 'דירוג מהיר' }: { round: Round; onRound: (r: Round) => void; onClose: () => void; title?: string }) {
-  const { state, dispatch } = useStore();
-  const voter = useVoterId();
-  const playerVotes = usePlayerVotes().rows;
-  const [gk, setGk] = useState(false);
-  const [positions, setPositions] = useState<Position[]>([]);
-  const [cards, setCards] = useState<CardId[]>([]);
-  const [level, setLevel] = useState<number | null>(null);
+  const { state } = useStore();
   const p = roundDone(round) ? undefined : state.players.find((x) => x.id === round.ids[round.at]);
 
   useEffect(() => {
@@ -263,59 +257,75 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   }, [p, round, state.players, onRound, onClose]);
   if (!p) return null;
 
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <RateStep key={p.id} p={p} round={round} onRound={onRound} onClose={onClose} />
+    </Sheet>
+  );
+}
+
+/** One player's step; it opens with what's already saved for him, so going back shows (and changes) it. */
+function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onRound: (r: Round) => void; onClose: () => void }) {
+  const { state, dispatch } = useStore();
+  const voter = useVoterId();
+  const playerVotes = usePlayerVotes().rows;
+  const [start] = useState(() => stepStart(p, voter));
+  const [gk, setGk] = useState(start.gk);
+  const [positions, setPositions] = useState<Position[]>(start.positions);
+  const [cards, setCards] = useState<CardId[]>(start.cards);
+  const [level, setLevel] = useState(start.level);
+
   const last = nextStep(round, state.players).at >= round.ids.length;
-  const next = () => {
-    setGk(false);
-    setPositions([]);
-    setCards([]);
-    setLevel(null);
-    onRound(nextStep(round, state.players));
-  };
+  const back = prevStep(round, state.players);
+  const next = () => onRound(nextStep(round, state.players));
   const rate = () => {
-    dispatch({ type: 'updatePlayer', player: rateStep(cards.length ? { ...p, cards } : p, level ?? p.attrs.overall, gk, positions, voter, playerVotes) });
+    dispatch({ type: 'updatePlayer', player: rateStep({ ...p, cards }, level, gk, positions, voter, playerVotes) });
     next();
   };
 
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="rate quick-rate">
-        <p className="rate-progress" dir="ltr">
-          {round.at + 1}/{round.ids.length}
-        </p>
-        <h3 key={p.id} className="rate-name">
-          {p.name}
-        </h3>
-        <LevelPicker key={`lv-${p.id}`} value={level ?? p.attrs.overall} onChange={setLevel} label={`רמה של ${p.name}`} />
-        <PositionPicker
-          canGK={gk}
-          positions={positions}
-          fixedKeepers={state.settings.gkMode === 'fixed'}
-          onChange={(g, ps) => {
-            setGk(g);
-            setPositions(ps);
-          }}
-        />
-        <details key={`more-${p.id}`} className="fold more">
-          <summary>רוצה להוסיף עוד על השחקן?</summary>
-          <span className="label first">
-            איזה שחקן הוא? <small>עד {MAX_CARDS}</small>
-          </span>
-          <CardPicker value={cards} onToggle={(id) => setCards((c) => toggleCard(c, id))} />
-        </details>
-        <button type="button" className="btn btn-primary btn-block" onClick={rate}>
-          {last ? 'סיום' : 'הבא'}
-        </button>
-        <button type="button" className="btn btn-quiet btn-block" onClick={next}>
-          דילוג
-        </button>
-        {!last && (
-          <div className="row-links">
+    <div className="rate quick-rate">
+      <p className="rate-progress" dir="ltr">
+        {round.at + 1}/{round.ids.length}
+      </p>
+      <h3 className="rate-name">{p.name}</h3>
+      <LevelPicker value={level} onChange={setLevel} label={`רמה של ${p.name}`} />
+      <PositionPicker
+        canGK={gk}
+        positions={positions}
+        fixedKeepers={state.settings.gkMode === 'fixed'}
+        onChange={(g, ps) => {
+          setGk(g);
+          setPositions(ps);
+        }}
+      />
+      <details className="fold more" open={start.cards.length > 0}>
+        <summary>רוצה להוסיף עוד על השחקן?</summary>
+        <span className="label first">
+          איזה שחקן הוא? <small>עד {MAX_CARDS}</small>
+        </span>
+        <CardPicker value={cards} onToggle={(id) => setCards((c) => toggleCard(c, id))} />
+      </details>
+      <button type="button" className="btn btn-primary btn-block" onClick={rate}>
+        {last ? 'סיום' : 'הבא'}
+      </button>
+      <button type="button" className="btn btn-quiet btn-block" onClick={next}>
+        דילוג
+      </button>
+      {(back !== round || !last) && (
+        <div className="row-links">
+          {back !== round && (
+            <button type="button" className="text-btn" onClick={() => onRound(back)}>
+              חזרה
+            </button>
+          )}
+          {!last && (
             <button type="button" className="text-btn" onClick={onClose}>
               סיום
             </button>
-          </div>
-        )}
-      </div>
-    </Sheet>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
