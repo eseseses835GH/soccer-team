@@ -23,7 +23,7 @@ const HEADER_WORDS = ['שם', 'name'];
 
 /**
  * Parse a roster typed or pasted by hand, one player per line:
- *   "אבי 8", "אבי, 8", "דני הקטן, 6, שוער, גורילה", "נועם 7 הגנה קישור", "יוסי" (level 5).
+ *   "אבי 8", "אבי, 8.5", "דני הקטן, 6, שוער, גורילה", "נועם 7 הגנה קישור", "יוסי" (level 5).
  * Works with CSV (comma/semicolon/tab) as exported from Excel or Sheets.
  */
 export function parseRoster(text: string, existingNames: string[] = []): ParsedRoster {
@@ -47,12 +47,12 @@ export function parseRoster(text: string, existingNames: string[] = []): ParsedR
     if (/[,;\t|]/.test(line)) {
       const fields = line.split(/[,;\t|]/).map((f) => f.trim());
       name = fields[0];
-      const lv = fields.slice(1).find((f) => /^\d{1,2}$/.test(f));
+      const lv = fields.slice(1).find((f) => /^\d{1,2}(?:\.5)?$/.test(f));
       if (lv) level = Number(lv);
       hasLevel = !!lv;
       rest = fields.slice(1).join(' ');
     } else {
-      const m = line.match(/^(.*?)\s+(\d{1,2})(?:\s+(.*))?$/);
+      const m = line.match(/^(.*?)\s+(\d{1,2}(?:\.5)?)(?:\s+(.*))?$/);
       if (m) {
         name = m[1];
         level = Number(m[2]);

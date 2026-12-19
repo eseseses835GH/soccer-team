@@ -84,7 +84,7 @@ export function GuestSheet({
         {withLevel && (
           <>
             <span className="label">רמה</span>
-            <LevelPicker value={level} onChange={setLevel} />
+            <LevelPicker value={level} onChange={setLevel} whole={withKind} />
           </>
         )}
         {withKind && <KindChoice guest={guest} onChange={setGuest} player />}

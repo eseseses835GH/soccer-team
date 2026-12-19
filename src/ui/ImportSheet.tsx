@@ -13,11 +13,10 @@ import { downloadText } from '../share';
 import { usePlayerVotes } from '../sync/OrganizerSync';
 import { useVoterId } from '../sync/SyncProvider';
 import { useUi } from './App';
-import { CardBadges, CardPicker, PositionBadges, PositionPicker, Sheet } from './components';
+import { CardBadges, CardPicker, LevelPicker, PositionBadges, PositionPicker, Sheet, levelText } from './components';
 import { Icon } from './icons';
 import { usePlayerGate } from './useGate';
 
-const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const UNNAMED = 'בלי שם';
 
 interface ContactsManager {
@@ -242,7 +241,7 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
           <ul className="preview-list">
             {parsed.players.slice(0, 30).map((p) => (
               <li key={p.id}>
-                {p.name} <span className="muted">{p.attrs.overall}</span> <PositionBadges player={p} /> <CardBadges cards={p.cards} all />
+                {p.name} <span className="muted">{levelText(p.attrs.overall)}</span> <PositionBadges player={p} /> <CardBadges cards={p.cards} all />
               </li>
             ))}
           </ul>
@@ -255,7 +254,7 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
   );
 }
 
-/** One new player at a time: optional positions, then a level (saved at once) — or skip (stays 5). */
+/** One new player at a time: the level wheel (halves too), optional positions, then "הבא" saves — or skip (stays as is). */
 export function QuickRate({ round, onRound, onClose, title = 'דירוג מהיר' }: { round: Round; onRound: (r: Round) => void; onClose: () => void; title?: string }) {
   const { state, dispatch } = useStore();
   const voter = useVoterId();
@@ -263,6 +262,7 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   const [gk, setGk] = useState(false);
   const [positions, setPositions] = useState<Position[]>([]);
   const [cards, setCards] = useState<CardId[]>([]);
+  const [level, setLevel] = useState<number | null>(null);
   const p = roundDone(round) ? undefined : state.players.find((x) => x.id === round.ids[round.at]);
 
   useEffect(() => {
@@ -271,14 +271,16 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   }, [p, round, state.players, onRound, onClose]);
   if (!p) return null;
 
+  const last = nextStep(round, state.players).at >= round.ids.length;
   const next = () => {
     setGk(false);
     setPositions([]);
     setCards([]);
+    setLevel(null);
     onRound(nextStep(round, state.players));
   };
-  const rate = (level: number) => {
-    dispatch({ type: 'updatePlayer', player: rateStep(cards.length ? { ...p, cards } : p, level, gk, positions, voter, playerVotes) });
+  const rate = () => {
+    dispatch({ type: 'updatePlayer', player: rateStep(cards.length ? { ...p, cards } : p, level ?? p.attrs.overall, gk, positions, voter, playerVotes) });
     next();
   };
 
@@ -291,6 +293,7 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
         <h3 key={p.id} className="rate-name">
           {p.name}
         </h3>
+        <LevelPicker key={`lv-${p.id}`} value={level ?? p.attrs.overall} onChange={setLevel} label={`רמה של ${p.name}`} />
         <PositionPicker
           canGK={gk}
           positions={positions}
@@ -301,27 +304,25 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
           }}
         />
         <details key={`more-${p.id}`} className="fold more">
-          <summary>מתקדם</summary>
+          <summary>רוצה להוסיף עוד על השחקן?</summary>
           <span className="label first">
             איזה שחקן הוא? <small>עד {MAX_CARDS}</small>
           </span>
           <CardPicker value={cards} onToggle={(id) => setCards((c) => toggleCard(c, id))} />
         </details>
-        <div className="rate-levels" role="radiogroup" aria-label={`רמה של ${p.name}`}>
-          {LEVELS.map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={false} onClick={() => rate(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
+        <button type="button" className="btn btn-primary btn-block" onClick={rate}>
+          {last ? 'סיום' : 'הבא'}
+        </button>
         <button type="button" className="btn btn-quiet btn-block" onClick={next}>
           דילוג
         </button>
-        <div className="row-links">
-          <button type="button" className="text-btn" onClick={onClose}>
-            סיום
-          </button>
-        </div>
+        {!last && (
+          <div className="row-links">
+            <button type="button" className="text-btn" onClick={onClose}>
+              סיום
+            </button>
+          </div>
+        )}
       </div>
     </Sheet>
   );

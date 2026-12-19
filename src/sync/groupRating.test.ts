@@ -28,7 +28,7 @@ describe('MIN_RATERS: the average needs 3 distinct raters', () => {
   });
   it('under 3 with organizers\' votes: the organizers\' average (v9), players ignored', () => {
     expect(levelFromVotes({ [O1]: 4 }, [row(P1, 10)], 'x')).toBe(4);
-    expect(levelFromVotes({ [O1]: 4, [O2]: 5 }, [], 'x')).toBe(5); // 4.5 → 5
+    expect(levelFromVotes({ [O1]: 4, [O2]: 5 }, [], 'x')).toBe(4.5); // halves stay (v40)
   });
   it('3+ voters: plain average of everyone, one vote each', () => {
     expect(levelFromVotes(undefined, [row(P1, 9), row(P2, 8), row(P3, 4)], 'x')).toBe(7);

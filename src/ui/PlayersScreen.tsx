@@ -479,7 +479,7 @@ function PlayerSheet({
         />
         {error && <p className="field-error">{error}</p>}
         <span className="label">{voter ? 'הדירוג שלך' : 'רמה'}</span>
-        <LevelPicker value={voter ? myVote ?? 0 : draft.attrs.overall} onChange={setLevel} label={voter ? 'הדירוג שלך' : 'רמה'} />
+        <LevelPicker value={voter ? myVote ?? 0 : draft.attrs.overall} start={draft.attrs.overall} onChange={setLevel} label={voter ? 'הדירוג שלך' : 'רמה'} />
         {line && <p className="hint small votes-line">{line}</p>}
         {formText(draft.form) && (
           <p className="hint small form-line">

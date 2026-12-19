@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyCards } from './cards';
-import type { Player } from './model';
+import { INITIAL_STATE, sanitizePlayer, type Player } from './model';
+import { makeBackup, parseBackup, parseRoster } from './io';
+import { cardScore } from '../photos/style';
 import { nextStep, rateStep, roundDone, startRound } from './quickRate';
 import { FREE_PLAYERS, gatePlayers } from '../sync/gate';
 import { fromNames, parseWhatsAppChat } from './whatsapp';
@@ -58,5 +60,41 @@ describe('import and the free limit (v13)', () => {
   it('contacts are the same', () => {
     const list = fromNames(['א', 'ב', 'ג', 'ד', 'ה']).names.map((n, i) => fresh(`c${i}`, n.name));
     expect(gatePlayers(true, [], list)).toBe('players');
+  });
+});
+
+describe('half levels (v40)', () => {
+  it('applyCards keeps the half; card attributes land on halves', () => {
+    expect(applyCards(8.5, []).overall).toBe(8.5);
+    const a = applyCards(8.5, ['beast']);
+    expect([a.overall, a.defense, a.stamina, a.dribbling]).toEqual([8.5, 10, 10, 7.5]);
+    expect(Object.values(applyCards(7, ['beast'])).every(Number.isInteger)).toBe(true); // whole levels as before
+  });
+  it('a stored or backed-up player keeps 8.5; anything else snaps to the nearest half', () => {
+    expect(sanitizePlayer({ id: 'x', name: 'X', attrs: applyCards(8.5, []) })?.attrs.overall).toBe(8.5);
+    expect(sanitizePlayer({ id: 'x', name: 'X', attrs: { overall: 8.3 } })?.attrs.overall).toBe(8.5);
+    expect(sanitizePlayer({ id: 'x', name: 'X', attrs: { overall: 6.2 } })?.attrs.overall).toBe(6);
+    const b = parseBackup(JSON.parse(JSON.stringify(makeBackup([fresh('a'), { ...fresh('b'), attrs: applyCards(3.5, []) }], { together: [], apart: [] }, INITIAL_STATE.settings))));
+    expect(b?.players.map((p) => p.attrs.overall)).toEqual([5, 3.5]);
+  });
+  it('a pasted list reads "אבי 8.5" and "דני, 7.5, שוער"', () => {
+    const r = parseRoster('אבי 8.5\nדני, 7.5, שוער\nיוסי 9');
+    expect(r.players.map((p) => [p.name, p.attrs.overall])).toEqual([
+      ['אבי', 8.5],
+      ['דני', 7.5],
+      ['יוסי', 9],
+    ]);
+    expect(r.leveled).toHaveLength(3);
+  });
+  it('the quick rating saves 8.5: logged out the level, synced the vote (and the level follows)', () => {
+    expect(rateStep(fresh('a'), 8.5, false, [], null, []).attrs.overall).toBe(8.5);
+    const synced = rateStep(fresh('a'), 8.5, false, [], ME, []);
+    expect(synced.levelVotes).toEqual({ [ME]: 8.5 });
+    expect(synced.attrs.overall).toBe(8.5);
+    const two = rateStep({ ...fresh('a'), levelVotes: { [OTHER]: 6 } }, 8.5, false, [], ME, []);
+    expect(two.attrs.overall).toBe(7.5); // (6 + 8.5) / 2 = 7.25 → 7.5
+  });
+  it('the card score (70–99) takes halves', () => {
+    expect([cardScore(1), cardScore(8.5), cardScore(10)]).toEqual([70, 94, 99]);
   });
 });

@@ -424,24 +424,114 @@ select.input {
   margin-block-start: 6px;
 }
 
-.levels {
+/* The level wheel (v40): the centered number sits in a pill, the rest shrink and fade away. */
+.lw {
+  position: relative;
+  block-size: 92px;
+  margin-inline: -4px;
+}
+.lw::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 6px;
+  left: 50%;
+  inline-size: 96px;
+  block-size: 64px;
+  translate: -50% 0;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 8px 24px -10px var(--accent);
+  transition: background var(--dur-2), box-shadow var(--dur-2);
+  pointer-events: none;
+}
+.lw::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 2px;
+  left: 50%;
+  translate: -50% 0;
+  border: 7px solid transparent;
+  border-block-end-color: var(--accent);
+  border-block-start-width: 0;
+  pointer-events: none;
+}
+.lw.unset::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.lw.unset::after {
+  border-block-end-color: var(--ink-3);
+}
+.lw-strip {
+  position: relative;
+  display: flex;
+  block-size: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  outline: none;
+}
+.lw-strip::-webkit-scrollbar {
+  display: none;
+}
+.lw-strip.dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+.lw:has(.lw-strip:focus-visible)::before {
+  box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.lw-pad {
+  flex: 0 0 calc(50% - 32px);
+}
+.lw-item {
+  position: relative;
+  flex: 0 0 64px;
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 5px;
+  place-items: center;
+  block-size: 76px;
+  scroll-snap-align: center;
+  cursor: pointer;
 }
-.levels button {
-  block-size: 46px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--sunk);
-  font-weight: 700;
+.lw-item b {
+  font-size: 22px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink);
+  will-change: transform, opacity;
+  transition: color var(--dur-1);
 }
-.levels button.on {
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: var(--shadow-2);
+.lw-item.on b {
+  color: var(--accent);
+}
+.lw.unset .lw-item.on b {
+  color: var(--ink-3);
+}
+.lw-item::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 0;
+  left: 50%;
+  inline-size: 2px;
+  block-size: 10px;
+  translate: -50% 0;
+  border-radius: 1px;
+  background: var(--line);
+}
+.lw-item.half::after {
+  block-size: 5px;
+}
+.lw-item.on::after {
+  opacity: 0;
 }
 
 .card-picker {

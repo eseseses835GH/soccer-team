@@ -19,14 +19,18 @@ const vote = (pl: Player, uid: string, v: number): Player => {
 const merge = (base: SyncDoc, local: SyncDoc, remote: SyncDoc) => sanitizeDoc(JSON.parse(JSON.stringify(mergeDocs(base, local, remote))));
 
 describe('votes helpers', () => {
-  it('averages, rounding .5 up', () => {
+  it('averages to the nearest half, a quarter up (v40)', () => {
     expect(averageLevel(undefined)).toBeNull();
-    expect(averageLevel({ [A]: 6, [B]: 7 })).toBe(7);
-    expect(averageLevel({ [A]: 6, [B]: 6, [C]: 7 })).toBe(6);
-    expect(averageLevel({ [A]: 1, [B]: 10 })).toBe(6);
+    expect(averageLevel({ [A]: 6, [B]: 7 })).toBe(6.5);
+    expect(averageLevel({ [A]: 6, [B]: 6, [C]: 7 })).toBe(6.5); // 6.33
+    expect(averageLevel({ [A]: 6, [B]: 6, [C]: 6.5 })).toBe(6); // 6.17
+    expect(averageLevel({ [A]: 6.5, [B]: 7 })).toBe(7); // 6.75
+    expect(averageLevel({ [A]: 1, [B]: 10 })).toBe(5.5);
+    expect(averageLevel({ [A]: 8.5 })).toBe(8.5);
   });
-  it('sanitizes: UUID ids, whole 1–10', () => {
-    expect(sanitizeVotes({ [A]: 7, [B]: 11, [C]: 6.5, x: 5 })).toEqual({ [A]: 7 });
+  it('sanitizes: UUID ids, 1–10 in halves', () => {
+    expect(sanitizeVotes({ [A]: 7, [B]: 11, [C]: 6.5, x: 5 })).toEqual({ [A]: 7, [C]: 6.5 });
+    expect(sanitizeVotes({ [A]: 6.3, [B]: 0.5 })).toBeUndefined();
     expect(sanitizeVotes({ 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA': 3 })).toEqual({ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 3 });
     expect(sanitizeVotes({ [B]: '7' })).toBeUndefined();
     expect(sanitizeVotes([7])).toBeUndefined();
@@ -42,7 +46,7 @@ describe('votes helpers', () => {
     expect(votesLine(undefined, 6)).toBe('רמה כרגע: 6');
     expect(votesLine({ [A]: 7 }, 7)).toBe('רמה כרגע: 7 · עוד 2 דירוגים עד ממוצע');
     expect(votesLine({ [B]: 6, [C]: 5 }, 6)).toBe('רמה כרגע: 6 · עוד דירוג אחד עד ממוצע');
-    expect(votesLine({ [A]: 7, [B]: 6, [C]: 4 }, 5)).toBe('רמה כרגע: 6 (ממוצע של 3 מדרגים)');
+    expect(votesLine({ [A]: 7, [B]: 6, [C]: 4 }, 5)).toBe('רמה כרגע: 5.5 (ממוצע של 3 מדרגים)');
   });
 });
 
@@ -53,7 +57,7 @@ describe('sync: level votes', () => {
     const theirs = doc([vote(p('dani', 5), B, 5)]);
     for (const out of [merge(base, mine, theirs), merge(base, theirs, mine)]) {
       expect(out.players[0].levelVotes).toEqual({ [A]: 8, [B]: 5 });
-      expect(out.players[0].attrs).toEqual(applyCards(7, [])); // 6.5 → 7
+      expect(out.players[0].attrs).toEqual(applyCards(6.5, [])); // halves stay (v40)
     }
   });
 

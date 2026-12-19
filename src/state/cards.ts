@@ -90,6 +90,9 @@ export function opposite(id: CardId): CardId | undefined {
   return undefined;
 }
 
+/** Levels and attributes move in halves (v40): 8.5 is a level. */
+export const toHalf = (v: number) => Math.round(v * 2) / 2;
+
 /** Every attribute starts at the player's level; cards push some up or down. */
 export function applyCards(level: number, cards: CardId[]): Attributes {
   return applyDeltas(level, cards.map((c) => BY_ID.get(c)?.delta ?? {}));
@@ -100,7 +103,7 @@ function applyDeltas(level: number, deltas: Card['delta'][]): Attributes {
   for (const k of ATTR_KEYS) {
     let v = level;
     if (k !== 'overall') for (const d of deltas) v += d[k] ?? 0;
-    attrs[k] = Math.min(10, Math.max(1, Math.round(v)));
+    attrs[k] = Math.min(10, Math.max(1, toHalf(v)));
   }
   return attrs;
 }

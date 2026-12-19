@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ATTR_KEYS, type Attributes, type Position } from '../engine';
 import { ATTR_LABELS, scoreLabel } from '../i18n';
 import { STRENGTHS, WEAKNESSES, cardById, type Card, type CardId } from '../state/cards';
@@ -41,15 +41,226 @@ export function RatingSlider({
   );
 }
 
-/** Tap-to-rate: a row of 1..10 buttons. */
-export function LevelPicker({ value, onChange, label = 'רמה' }: { value: number; onChange: (v: number) => void; label?: string }) {
+const LV_MIN = 1;
+const LV_MAX = 10;
+/** "8" / "8.5" (levels move in halves since v40). */
+export const levelText = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The level wheel (v40): a snap-scrolling strip 1 … 10 in halves (`whole`: whole numbers only),
+ * low on the left like a number line. The centered number is the value: swipe, drag, mouse wheel,
+ * tap a number or the arrow keys. `value` 0 = none yet: it rests on `start`, dimmed, until touched.
+ */
+export function LevelPicker({
+  value,
+  onChange,
+  label = 'רמה',
+  whole = false,
+  start = 5,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  label?: string;
+  whole?: boolean;
+  start?: number;
+}) {
+  const step = whole ? 1 : 0.5;
+  const values = Array.from({ length: Math.round((LV_MAX - LV_MIN) / step) + 1 }, (_, i) => LV_MIN + i * step);
+  const indexOf = (v: number) => Math.max(0, Math.min(values.length - 1, Math.round((v - LV_MIN) / step)));
+  const shown = value >= LV_MIN ? value : start;
+  const ref = useRef<HTMLDivElement>(null);
+  const [cur, setCur] = useState(indexOf(shown));
+  const [touched, setTouched] = useState(false);
+  const live = useRef(cur);
+  const synced = useRef(NaN);
+  const emitted = useRef(value);
+  const user = useRef(false);
+  const target = useRef<number | null>(null);
+  const settle = useRef(0);
+  const change = useRef(onChange);
+  change.current = onChange;
+
+  const width = () => (ref.current?.querySelector<HTMLElement>('.lw-item')?.offsetWidth || 64);
+  const emit = (i: number) => {
+    const v = values[i];
+    if (v === emitted.current) return;
+    emitted.current = v;
+    synced.current = v;
+    change.current(v);
+  };
+  /** Size and fade by distance from the center; the centered one is the value. */
+  const paint = () => {
+    const el = ref.current;
+    if (!el) return;
+    const w = width();
+    const pos = el.scrollLeft / w;
+    el.querySelectorAll<HTMLElement>('.lw-item').forEach((item, i) => {
+      const num = item.firstElementChild as HTMLElement;
+      const d = Math.min(Math.abs(i - pos), 5);
+      const half = item.classList.contains('half');
+      const base = half ? 0.5 : 1;
+      const s = d < 1 ? 2.1 - (2.1 - base) * d : base * (1 - 0.08 * (d - 1));
+      num.style.transform = `scale(${s.toFixed(3)})`;
+      num.style.opacity = (d < 1 ? 1 - 0.45 * d : Math.max(0.12, 0.55 - 0.13 * (d - 1))).toFixed(3);
+    });
+    const i = Math.max(0, Math.min(values.length - 1, Math.round(pos)));
+    if (i !== live.current) {
+      live.current = i;
+      // On the way to a tapped / keyed number, that number is already the value.
+      if (target.current === null) setCur(i);
+      if (user.current) navigator.vibrate?.(4);
+    }
+    return i;
+  };
+  const go = (i: number, smooth = true) => {
+    const el = ref.current;
+    if (!el) return;
+    i = Math.max(0, Math.min(values.length - 1, i));
+    target.current = smooth ? i : null;
+    setCur(i);
+    el.scrollTo({ left: i * width(), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+    if (user.current) {
+      setTouched(true);
+      emit(i);
+    }
+  };
+  const onScroll = () => {
+    const i = paint();
+    if (i === undefined) return;
+    if (user.current && target.current === null) {
+      setTouched(true);
+      emit(i);
+    }
+    clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => {
+      target.current = null;
+      setCur(live.current);
+      if (user.current && !drag.current) emit(live.current);
+    }, 140);
+  };
+  // A settle still pending must not reach the next player's sheet.
+  useEffect(() => () => clearTimeout(settle.current), []);
+
+  // Outside changes (another player, a vote coming in): jump there without animating.
+  useLayoutEffect(() => {
+    if (shown === synced.current) return;
+    synced.current = shown;
+    emitted.current = value;
+    const el = ref.current;
+    if (!el) return;
+    const i = indexOf(shown);
+    live.current = i;
+    setCur(i);
+    el.scrollLeft = i * width();
+    paint();
+  });
+
+  // A mouse wheel turns the strip one notch at a time (vertical wheels too, not the page).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let acc = 0;
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        user.current = true;
+        return;
+      }
+      e.preventDefault();
+      user.current = true;
+      acc += e.deltaY;
+      if (Math.abs(acc) < 30) return;
+      const by = Math.sign(acc);
+      acc = 0;
+      go((target.current ?? live.current) + by);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+
+  // Mouse drag (touch scrolls natively). A press without moving stays a tap on the number.
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    user.current = true;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) < 5) return;
+    if (!d.moved) {
+      d.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.classList.add('dragging');
+    }
+    e.currentTarget.scrollLeft = d.left - dx;
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moved) return;
+    e.currentTarget.classList.remove('dragging');
+    go(Math.round(e.currentTarget.scrollLeft / width()));
+    // The click that ends a drag is not a tap on a number.
+    const stop = (c: Event) => c.stopPropagation();
+    e.currentTarget.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => ref.current?.removeEventListener('click', stop, { capture: true }), 0);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const by: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 1 / step, PageDown: -1 / step };
+    let i: number | undefined;
+    if (e.key in by) i = (target.current ?? live.current) + by[e.key];
+    else if (e.key === 'Home') i = 0;
+    else if (e.key === 'End') i = values.length - 1;
+    if (i === undefined) return;
+    e.preventDefault();
+    user.current = true;
+    go(i);
+  };
+
+  const v = values[cur];
   return (
-    <div className="levels" role="radiogroup" aria-label={label}>
-      {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
-        <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
-          {v}
-        </button>
-      ))}
+    <div className={`lw ${value < LV_MIN && !touched ? 'unset' : ''}`}>
+      <div
+        ref={ref}
+        className="lw-strip"
+        dir="ltr"
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-orientation="horizontal"
+        aria-valuemin={LV_MIN}
+        aria-valuemax={LV_MAX}
+        aria-valuenow={v}
+        aria-valuetext={levelText(v)}
+        onScroll={onScroll}
+        onTouchStart={() => (user.current = true)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onKeyDown}
+      >
+        <span className="lw-pad" aria-hidden="true" />
+        {values.map((n, i) => (
+          <span
+            key={n}
+            className={`lw-item ${Number.isInteger(n) ? '' : 'half'} ${i === cur ? 'on' : ''}`}
+            data-v={n}
+            aria-hidden="true"
+            onClick={() => {
+              user.current = true;
+              go(i);
+            }}
+          >
+            <b>{levelText(n)}</b>
+          </span>
+        ))}
+        <span className="lw-pad" aria-hidden="true" />
+      </div>
     </div>
   );
 }

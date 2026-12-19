@@ -503,6 +503,7 @@ function opposite(id) {
   }
   return void 0;
 }
+var toHalf = (v) => Math.round(v * 2) / 2;
 function applyCards(level, cards) {
   return applyDeltas(level, cards.map((c) => BY_ID.get(c)?.delta ?? {}));
 }
@@ -511,7 +512,7 @@ function applyDeltas(level, deltas) {
   for (const k of ATTR_KEYS) {
     let v = level;
     if (k !== "overall") for (const d of deltas) v += d[k] ?? 0;
-    attrs[k] = Math.min(10, Math.max(1, Math.round(v)));
+    attrs[k] = Math.min(10, Math.max(1, toHalf(v)));
   }
   return attrs;
 }
@@ -568,7 +569,7 @@ function sanitizeVotes(raw) {
   let n = 0;
   for (const [id, v] of Object.entries(raw)) {
     if (n >= MAX_VOTES) break;
-    if (UUID.test(id) && typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 10) {
+    if (UUID.test(id) && typeof v === "number" && Number.isInteger(v * 2) && v >= 1 && v <= 10) {
       out[id.toLowerCase()] = v;
       n++;
     }
@@ -578,7 +579,7 @@ function sanitizeVotes(raw) {
 function averageLevel(votes) {
   const vs = Object.values(votes ?? {});
   if (!vs.length) return null;
-  return Math.min(10, Math.max(1, Math.floor(vs.reduce((a, b) => a + b, 0) / vs.length + 0.5)));
+  return Math.min(10, Math.max(1, Math.floor(2 * vs.reduce((a, b) => a + b, 0) / vs.length + 0.5) / 2));
 }
 var isTuned = (attrs, cards) => {
   const base = applyCards(attrs.overall, cards);
@@ -779,11 +780,11 @@ function sanitizePlayer(p) {
   if (!p || typeof p !== "object") return null;
   const r = p;
   if (typeof r.id !== "string" || typeof r.name !== "string" || !r.name.trim()) return null;
-  const attrs = defaultAttrs(num(r.attrs?.overall, 1, 10, 5));
+  const attrs = defaultAttrs(toHalf(num(r.attrs?.overall, 1, 10, 5)));
   for (const k of ATTR_KEYS) {
     const raw = r.attrs?.[k] ?? (k === "passing" ? r.attrs?.coordination : void 0);
     const v = Number(raw);
-    if (Number.isFinite(v)) attrs[k] = Math.min(10, Math.max(1, Math.round(v)));
+    if (Number.isFinite(v)) attrs[k] = Math.min(10, Math.max(1, toHalf(v)));
   }
   const m = migrateCards(r.cards, attrs);
   const positions = sanitizePositions([...Array.isArray(r.positions) ? r.positions : [], ...m.addDef ? ["def"] : []]);

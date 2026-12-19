@@ -387,8 +387,9 @@ for (const scheme of ['light', 'dark']) {
     await wshot('03k-import-picked');
     await wp.getByRole('button', { name: 'הוספת 3 שחקנים' }).click();
     const rating = wp.getByRole('dialog', { name: 'דירוג מהיר' });
-    await rating.getByRole('radio', { name: '7', exact: true }).click();
+    await rating.locator('.lw-strip [data-v="7.5"]').click();
     await rating.getByRole('button', { name: 'הגנה', exact: true }).click();
+    await wp.waitForTimeout(400);
     await wshot('03l-quick-rate');
     await wctx.close();
   }

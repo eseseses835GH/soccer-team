@@ -179,7 +179,7 @@ export function playersApi(sb: SupabaseClient) {
      */
     async addGuest(groupId: string, name: string, level = 5, regular = false): Promise<string> {
       try {
-        const id = await rpc('add_guest', { p_group_id: groupId, p_name: name, p_level: level, p_regular: regular });
+        const id = await rpc('add_guest', { p_group_id: groupId, p_name: name, p_level: Math.round(level), p_regular: regular });
         if (typeof id !== 'string' || !id) throw new SyncError('no id', 'other');
         return id;
       } catch (e) {

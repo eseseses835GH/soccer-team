@@ -1,6 +1,6 @@
 // Level = the average of the organizers' ratings (DECISIONS → "Level = organizers' average (v9)").
 // A player of a synced group may carry `levelVotes`: the 1–10 level each organizer (by auth user
-// id) gave him. With votes, his level (`attrs.overall`) is their rounded mean.
+// id) gave him. With votes, his level (`attrs.overall`) is their mean to the nearest half.
 import { ATTR_KEYS, type Attributes } from '../engine';
 import { applyCards, type CardId } from './cards';
 
@@ -10,14 +10,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** More organizers than this per group is unrealistic; it bounds a corrupt blob. */
 const MAX_VOTES = 50;
 
-/** Valid votes only (user ids are UUIDs, levels whole 1–10); undefined when none are left. */
+/** Valid votes only (user ids are UUIDs, levels 1–10 in halves, v40); undefined when none are left. */
 export function sanitizeVotes(raw: unknown): LevelVotes | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out: LevelVotes = {};
   let n = 0;
   for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
     if (n >= MAX_VOTES) break;
-    if (UUID.test(id) && typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10) {
+    if (UUID.test(id) && typeof v === 'number' && Number.isInteger(v * 2) && v >= 1 && v <= 10) {
       out[id.toLowerCase()] = v;
       n++;
     }
@@ -25,11 +25,11 @@ export function sanitizeVotes(raw: unknown): LevelVotes | undefined {
   return n ? out : undefined;
 }
 
-/** Rounded mean, .5 up (6.5 → 7). null without votes. */
+/** The mean to the nearest half, a quarter up (6 and 7 → 6.5; 7, 7, 8 → 7.5; v40). null without votes. */
 export function averageLevel(votes: LevelVotes | undefined): number | null {
   const vs = Object.values(votes ?? {});
   if (!vs.length) return null;
-  return Math.min(10, Math.max(1, Math.floor(vs.reduce((a, b) => a + b, 0) / vs.length + 0.5)));
+  return Math.min(10, Math.max(1, Math.floor((2 * vs.reduce((a, b) => a + b, 0)) / vs.length + 0.5) / 2));
 }
 
 /** True when the sliders were moved away from what level + cards give. */

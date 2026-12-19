@@ -230,7 +230,7 @@ function RunnerNew({ onAdd, added }: { onAdd: (p: Player) => void; added: Player
       />
       {(taken || error) && <p className="field-error">{taken ? NAME_TAKEN : error}</p>}
       <span className="label">רמה</span>
-      <LevelPicker value={level} onChange={setLevel} />
+      <LevelPicker value={level} onChange={setLevel} whole />
       <KindChoice guest={guest} onChange={setGuest} player />
       <button type="submit" className="btn btn-quiet btn-block" disabled={!n || taken || busy}>
         הוספה

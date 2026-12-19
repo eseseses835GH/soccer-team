@@ -11,7 +11,7 @@ import {
   type Solution,
   type Weights,
 } from '../engine';
-import { migrateCards, type CardId } from './cards';
+import { migrateCards, toHalf, type CardId } from './cards';
 import { sanitizePositions } from './positions';
 import { sanitizeVotes, type LevelVotes } from './votes';
 import { sanitizeCard, sanitizePhoto, type CardStyle } from '../photos/style';
@@ -273,12 +273,12 @@ export function sanitizePlayer(p: unknown): Player | null {
   if (!p || typeof p !== 'object') return null;
   const r = p as Partial<Player> & { attrs?: Record<string, unknown> };
   if (typeof r.id !== 'string' || typeof r.name !== 'string' || !r.name.trim()) return null;
-  const attrs = defaultAttrs(num(r.attrs?.overall, 1, 10, 5));
+  const attrs = defaultAttrs(toHalf(num(r.attrs?.overall, 1, 10, 5)));
   for (const k of ATTR_KEYS) {
     // v1 had "coordination" where v2 has "passing".
     const raw = r.attrs?.[k] ?? (k === 'passing' ? r.attrs?.coordination : undefined);
     const v = Number(raw);
-    if (Number.isFinite(v)) attrs[k] = Math.min(10, Math.max(1, Math.round(v)));
+    if (Number.isFinite(v)) attrs[k] = Math.min(10, Math.max(1, toHalf(v)));
   }
   // v7: old card deltas → today's (unless hand-tuned); the dropped 🧱 card becomes 🛡️ הגנה.
   const m = migrateCards(r.cards, attrs);

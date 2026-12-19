@@ -18,6 +18,13 @@ page.on('pageerror', (e) => errors.push(e.message));
 const assert = (c, m) => {
   if (!c) errors.push(m);
 };
+/** The level wheel (v40): tap a number on the strip and wait until it is the value. */
+async function pickLevel(scope, v) {
+  const w = scope.locator('.lw-strip');
+  await w.locator(`[data-v="${v}"]`).click();
+  for (let i = 0; i < 40 && (await w.getAttribute('aria-valuenow')) !== String(v); i++) await new Promise((r) => setTimeout(r, 50));
+  assert((await w.getAttribute('aria-valuenow')) === String(v), `level wheel: ${v} not picked (${await w.getAttribute('aria-valuenow')})`);
+}
 // The share picture: stub the share sheet, keep the file, check it's a 1080-wide PNG and save it to look at.
 const shareOut = process.env.SHARE_OUT ?? `${tmpdir()}/kochot-share`;
 async function sharePicture(pg, file) {
@@ -65,7 +72,7 @@ const more = page.locator('form.add details.more');
 assert(!(await more.evaluate((d) => d.open)), '"more about the player" starts folded');
 for (const [n, lvl, positions, cards] of [['אלון', '7', ['התקפה'], ['גורילה']], ['Ben', '4', ['טוב בשער', 'הגנה', 'קישור'], ['איטי', 'מפחד מהכדור']], ['גיא', '9', [], ['קוסם']]]) {
   await page.getByPlaceholder('איך קוראים לו?').fill(n);
-  await page.getByRole('radio', { name: lvl, exact: true }).click();
+  await pickLevel(page.locator('form.add'), lvl);
   for (const pos of positions) await page.getByRole('button', { name: pos, exact: true }).click();
   if (!(await more.evaluate((d) => d.open))) await page.getByText('עוד על השחקן').click();
   for (const card of cards) await page.getByRole('button', { name: card, exact: true }).click();
@@ -1152,7 +1159,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await gp.locator('.list-foot').getByRole('button', { name: 'אורח' }).click();
   const dlg = gp.getByRole('dialog', { name: 'אורח' });
   await dlg.getByPlaceholder('שם').fill('Zed');
-  await dlg.getByRole('radio', { name: '7', exact: true }).click();
+  await pickLevel(dlg, 7);
   await dlg.getByRole('button', { name: 'הוספה' }).click();
   const g = (await stored()).players.find((p) => p.name === 'Zed');
   assert(g?.occasional === true && g.attrs.overall === 7, `guest: stored as a guest at level 7 (${JSON.stringify(g)})`);
@@ -1967,7 +1974,7 @@ if (SB_URL) {
   await lp.getByRole('button', { name: 'מישהו הגיע?' }).click();
   const sheet = lp.getByRole('dialog');
   assert((await sheet.locator('input').count()) === 1, 'runner late: only the guest name field (v23)');
-  assert((await sheet.locator('[role=radiogroup]').count()) === (await sheet.locator('form.late-new [role=radiogroup]').count()), 'runner late: a level picker outside the guest form');
+  assert((await sheet.locator('.lw-strip').count()) === (await sheet.locator('form.late-new .lw-strip').count()), 'runner late: a level picker outside the guest form');
   assert(await sheet.getByRole('button', { name: 'מתן' }).count(), 'runner late: the bench not offered');
   await sheet.getByRole('button', { name: 'ליאור' }).click();
   await sheet.getByRole('button', { name: /^נכנס$/ }).click();
@@ -1989,7 +1996,8 @@ if (SB_URL) {
   await sheet.getByPlaceholder('שם').fill('אבי');
   assert(await sheet.getByText('כבר יש שחקן בשם הזה').isVisible(), 'runner guest: a taken name is not stopped');
   await sheet.getByPlaceholder('שם').fill('זר מהמגרש');
-  await sheet.getByRole('radio', { name: '8', exact: true }).click();
+  assert(!(await sheet.locator('.lw-strip [data-v="7.5"]').count()), 'runner guest: whole levels only (the server keeps integers)');
+  await pickLevel(sheet, 8);
   await sheet.getByRole('button', { name: 'הוספה' }).click();
   await sheet.getByRole('button', { name: /^נכנס$/ }).click();
   const gid = db.guests?.[0]?.id;
@@ -2052,9 +2060,11 @@ if (SB_URL) {
   await rating.waitFor({ timeout: 5000 }).catch(() => errors.push('wa: no quick rating after the login'));
   assert((await rating.locator('.rate-progress').textContent()) === '1/4' && (await rating.locator('.rate-name').textContent()) === 'אלי', 'wa: rating starts at 1/4 אלי');
   await rating.getByRole('button', { name: 'התקפה', exact: true }).click();
-  await rating.getByRole('radio', { name: '8', exact: true }).click();
+  await pickLevel(rating, 8);
+  await rating.getByRole('button', { name: 'הבא' }).click();
   assert((await rating.locator('.rate-progress').textContent()) === '2/4', 'wa: on to 2/4');
-  await rating.getByRole('radio', { name: '3', exact: true }).click();
+  await pickLevel(rating, 3);
+  await rating.getByRole('button', { name: 'הבא' }).click();
   assert((await rating.locator('.rate-name').textContent()) === 'Ben', 'wa: 3/4 is Ben');
   await rating.getByRole('button', { name: 'דילוג' }).click();
   assert((await rating.locator('.rate-progress').textContent()) === '4/4', 'wa: skip goes on');
@@ -2095,7 +2105,9 @@ if (SB_URL) {
   await sheet.getByRole('button', { name: 'מאנשי הקשר' }).click();
   assert(JSON.stringify(await sheet.locator('.wa-picks .card-chip').evaluateAll((bs) => bs.map((b) => b.textContent))) === '["רונן"]', 'wa: contacts checklist');
   await sheet.getByRole('button', { name: 'הוספת שחקן אחד' }).click();
-  await rating.getByRole('radio', { name: '6', exact: true }).click();
+  await pickLevel(rating, 6);
+  assert(!(await rating.getByRole('button', { name: 'הבא' }).count()), 'wa: the last player has "סיום", not "הבא"');
+  await rating.getByRole('button', { name: 'סיום' }).click();
   assert(!(await rating.count()) && (await roster()).find((p) => p.name === 'רונן')?.attrs.overall === 6, 'wa: contact added and rated, round over');
 
   // Nothing with a phone number, anywhere this phone keeps data.
@@ -2156,16 +2168,28 @@ if (SB_URL) {
   const rate = sp.getByRole('dialog', { name: 'בוא נדרג אותם' });
   await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('start: no rating after adding'));
   assert((await rate.locator('.rate-progress').textContent()) === '1/10' && (await rate.locator('.rate-name').textContent()) === 'אלי', 'start: rating starts at 1/10 אלי');
-  for (const lvl of ['8', '3', '6']) await rate.getByRole('radio', { name: lvl, exact: true }).click();
+  // The wheel (v40): starts at 5, halves, tap / arrow keys, "הבא" saves.
+  const wheel = rate.locator('.lw-strip');
+  assert((await wheel.getAttribute('role')) === 'slider' && (await wheel.getAttribute('aria-valuenow')) === '5', 'start: the wheel starts at 5');
+  assert((await rate.locator('details.fold.more > summary').textContent()) === 'רוצה להוסיף עוד על השחקן?', 'start: the fold is "רוצה להוסיף עוד על השחקן?"');
+  await pickLevel(rate, 8.5);
+  await rate.getByRole('button', { name: 'הבא' }).click();
+  await wheel.focus();
+  for (let i = 0; i < 4; i++) await wheel.press('ArrowLeft');
+  assert((await wheel.getAttribute('aria-valuenow')) === '3', `start: 4 × ArrowLeft from 5 gives 3 (${await wheel.getAttribute('aria-valuenow')})`);
+  await rate.getByRole('button', { name: 'הבא' }).click();
+  await pickLevel(rate, 6);
+  await rate.getByRole('button', { name: 'הבא' }).click();
   assert((await rate.locator('.rate-name').textContent()) === 'Ben', 'start: 4/10 is Ben');
   await rate.getByRole('button', { name: 'דילוג' }).click();
-  await rate.getByRole('radio', { name: '9', exact: true }).click();
+  await pickLevel(rate, 9);
+  await rate.getByRole('button', { name: 'הבא' }).click();
   await rate.getByRole('button', { name: 'סיום' }).click();
   assert(!(await rate.count()), 'start: "סיום" closes the rating');
   const roster = await sp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
   const lv = (n) => roster.find((p) => p.name === n)?.attrs.overall;
   assert(roster.length === 10 && !roster.some((p) => /\d{4}/.test(p.name)), `start: roster ${roster.map((p) => p.name)}`);
-  assert(lv('אלי') === 8 && lv('דני') === 3 && lv('יוסי כהן') === 6 && lv('Ben') === 5 && lv('נועם') === 9 && lv('תומר') === 5, `start: levels ${roster.map((p) => `${p.name}=${p.attrs.overall}`)}`);
+  assert(lv('אלי') === 8.5 && lv('דני') === 3 && lv('יוסי כהן') === 6 && lv('Ben') === 5 && lv('נועם') === 9 && lv('תומר') === 5, `start: levels ${roster.map((p) => `${p.name}=${p.attrs.overall}`)}`);
   assert((await sp.locator('ul.attend input:checked').count()) === 10, 'start: all 10 ticked for tonight');
   assert(await sp.getByRole('radiogroup', { name: 'כמה בקבוצה' }).isVisible(), 'start: the team size picker is on the home screen');
   await sp.waitForTimeout(300);
@@ -2216,7 +2240,8 @@ if (SB_URL) {
   const rate = kp.getByRole('dialog', { name: 'בוא נדרג אותם' });
   await rate.waitFor({ timeout: 10000 }).catch(() => errors.push('keep names: no rating after the login reload'));
   assert((await rate.locator('.rate-progress').textContent()) === '1/6', 'keep names: rating 1/6');
-  await rate.getByRole('radio', { name: '7', exact: true }).click();
+  await pickLevel(rate, 7);
+  await rate.getByRole('button', { name: 'הבא' }).click();
   await rate.getByRole('button', { name: 'סיום' }).click();
   const roster = await kp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
   assert(roster.length === 6 && names.every((n) => roster.some((p) => p.name === n)), `keep names: roster after login ${roster.map((p) => p.name)}`);
