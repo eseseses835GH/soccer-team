@@ -1,5 +1,5 @@
 // The fast start (v39): paste the names → rate them one tap each → everyone ticked for tonight, home
-// with "עושים כוחות" ready. From the welcome's "בואו נתחיל" and the empty roster's home screen.
+// with "עושים כוחות" ready. From the welcome's "בוא נתחיל" and the empty roster's home screen.
 import { useRef, useState } from 'react';
 import { applyCards } from '../state/cards';
 import { parseRoster } from '../state/io';

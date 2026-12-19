@@ -1380,7 +1380,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(await login().getByText('כדי להוסיף עוד שחקנים צריך להתחבר. זה חינם ולוקח רגע.').isVisible(), 'gate: the 5th own player asks to log in');
   assert((await roster()).length === 18 && gs.logins === 0, 'gate: not added before logging in');
   await loginInSheet(gp);
-  await gp.waitForFunction(() => document.body.textContent.includes('חמש נוסף'), null, { timeout: 5000 }).catch(() => {});
+  await gp.waitForFunction(() => document.body?.textContent.includes('חמש נוסף'), null, { timeout: 5000 }).catch(() => {});
   assert((await roster()).some((p) => p.name === 'חמש'), 'gate: the 5th is added after logging in');
   assert((await gp.getByPlaceholder('איך קוראים לו?').inputValue()) === '', 'gate: the add form is cleared after it');
   await gp.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced, null, { timeout: 5000 }).catch(() => {});
@@ -1715,7 +1715,7 @@ const fakeGoogle = (st, opts = {}) => async (route) => {
   assert(g.redirect_uri === new URL('/api/gsi', base).href && /^[0-9a-f]{64}$/.test(g.nonce ?? '') && /^[A-Za-z0-9_-]{16,}$/.test(g.state ?? ''), `google: redirect_uri / nonce / state ${JSON.stringify(g)}`);
   release();
   await pg.waitForURL((u) => u.origin === new URL(base).origin && !u.pathname.startsWith('/api/'), { timeout: 10000 }).catch(() => errors.push('google: not back in the app'));
-  await pg.waitForFunction(() => document.body.textContent.includes('הצטרפתם לקבוצה'), null, { timeout: 10000 }).catch(() => {});
+  await pg.waitForFunction(() => document.body?.textContent.includes('הצטרפתם לקבוצה'), null, { timeout: 10000 }).catch(() => {});
   assert(st.gsi?.status === 303 && st.gsi?.cacheControl === 'no-store', `google: /api/gsi answered ${JSON.stringify(st.gsi)}`);
   assert(tokenBody?.provider === 'google' && tokenBody?.id_token === 'stub.google.token', `google: id_token grant ${JSON.stringify(tokenBody)}`);
   assert(!!tokenBody?.nonce && createHash('sha256').update(tokenBody.nonce).digest('hex') === g.nonce, 'google: raw nonce to Supabase, its SHA-256 to Google');
@@ -2114,29 +2114,29 @@ if (SB_URL) {
   const wp = await wc.newPage();
   wp.on('pageerror', (e) => errors.push(e.message));
   await wp.goto(base);
-  const sheet = wp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ });
+  const sheet = wp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ });
   assert(await sheet.isVisible(), 'welcome: shown on the first visit');
-  assert((await sheet.locator('.welcome-steps li').count()) === 3, 'welcome: three steps');
+  assert(await sheet.getByRole("heading", { name: /קבוצות שוות/ }).isVisible(), "welcome: the headline");
   assert(await sheet.getByRole('button', { name: 'סיור קצר' }).isVisible(), 'welcome: "סיור קצר" is offered');
-  await sheet.getByRole('button', { name: 'בואו נתחיל' }).click();
-  assert(await wp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'welcome: "בואו נתחיל" opens the paste sheet');
+  await sheet.getByRole('button', { name: 'בוא נתחיל' }).click();
+  assert(await wp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'welcome: "בוא נתחיל" opens the paste sheet');
   await wp.evaluate(() => {
     const k = Object.keys(localStorage).filter((x) => x.startsWith('kochot:group'));
     k.forEach((x) => localStorage.removeItem(x));
     localStorage.removeItem('kochot:groups');
   });
   await wp.reload();
-  assert((await wp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).count()) === 0, 'welcome: never again on this phone');
+  assert((await wp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).count()) === 0, 'welcome: never again on this phone');
   await wc.close();
   const jc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true });
   const jp = await jc.newPage();
   await jp.goto(base + '#join=SOMETOKEN');
   await jp.waitForTimeout(500);
-  assert((await jp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).count()) === 0, 'welcome: not shown when arriving through an invite');
+  assert((await jp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).count()) === 0, 'welcome: not shown when arriving through an invite');
   await jc.close();
 }
 
-// 20b. v39: the fast start. A fresh phone → "בואו נתחיל" → paste 10 names (a numbered WhatsApp list and a
+// 20b. v39: the fast start. A fresh phone → "בוא נתחיל" → paste 10 names (a numbered WhatsApp list and a
 // phone number) → past the free 4 the login → "בוא נדרג אותם" one tap each (rate three, skip one,
 // "סיום") → home with all 10 ticked, no tour offer on top → "עושים כוחות".
 {
@@ -2146,9 +2146,9 @@ if (SB_URL) {
   const sp = await sc.newPage();
   sp.on('pageerror', (e) => errors.push(`start: ${e.message}`));
   await sp.goto(base);
-  await sp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'בואו נתחיל' }).click();
+  await sp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'בוא נתחיל' }).click();
   const paste = sp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
-  assert(await paste.isVisible(), 'start: "בואו נתחיל" opens the paste sheet');
+  assert(await paste.isVisible(), 'start: "בוא נתחיל" opens the paste sheet');
   const names = ['אלי', 'דני', 'יוסי כהן', 'Ben', 'נועם', 'ליאור', 'עומר', 'רז', 'שחר', 'תומר'];
   await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
   await paste.getByRole('button', { name: 'הוספה (10)' }).click();
@@ -2245,7 +2245,7 @@ if (SB_URL) {
   const stored = () => tp.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('kochot:group')).map((k) => [k, localStorage.getItem(k)])));
   await tp.goto(base);
   const before = await stored();
-  await tp.getByRole('dialog', { name: /פעם ראשונה בכוחות/ }).getByRole('button', { name: 'סיור קצר' }).click();
+  await tp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'סיור קצר' }).click();
   const coach = tp.getByRole('dialog', { name: /^סיור/ });
   await coach.waitFor({ timeout: 5000 }).catch(() => errors.push('tour: no tour after "סיור קצר"'));
   const next = tp.locator('.coach-next');
