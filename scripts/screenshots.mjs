@@ -317,7 +317,7 @@ for (const scheme of ['light', 'dark']) {
     await shot('11e-login');
     await checkLayout('login');
     await page.getByRole('button', { name: 'סגירה' }).click();
-    // Logged out past the free limits (v13): the 5th own player, and a second group.
+    // Logged out (v40): adding players never asks; "עושים כוחות" does. And a second group.
     const waitLogin = async () => {
       await page.locator('.sheet .g-btn').waitFor({ timeout: 5000 });
       await page.waitForTimeout(400);
@@ -326,12 +326,13 @@ for (const scheme of ['light', 'dark']) {
     for (const n of ['רועי', 'שגיא', 'עידו', 'אורי', 'נדב', 'יואב']) {
       await page.getByPlaceholder('איך קוראים לו?').fill(n);
       await page.getByRole('button', { name: /^הוספה$/ }).click();
-      if (await page.getByRole('dialog', { name: 'התחברות' }).count()) break;
     }
+    await page.goto(base + '#home');
+    await page.getByRole('button', { name: 'עושים כוחות', exact: true }).click();
     await waitLogin();
     await page.waitForSelector('.toast.show', { state: 'detached', timeout: 8000 }).catch(() => {});
-    await shot('11f-login-players');
-    await checkLayout('login for players');
+    await shot('11f-login-teams');
+    await checkLayout('login for teams');
     await page.getByRole('dialog', { name: 'התחברות' }).getByRole('button', { name: 'סגירה' }).click();
     await page.goto(base + '#home');
     await page.getByRole('button', { name: /החלפת קבוצה/ }).click();
