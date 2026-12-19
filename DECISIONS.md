@@ -1142,3 +1142,9 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - Tour note: a full green outline, not just a top line. The arrow leaves the note and lands straight onto the middle of the outlined spot, head in green.
 - Match step text: "שעון ותוצאה. המנצחת נשארת לשחק". Buttons in the note never wrap.
 - Checked on Android sizes 360×640, 360×780, 412×915, iPhone SE and a tablet, light and dark.
+
+## Quick rating: "חזרה" to the previous player (v42)
+User: when rating players, let me go back in the list.
+- A small "חזרה" link beside "סיום" under the buttons (hidden on the first player). It steps back to the previous player still in the roster (`prevStep` in `quickRate.ts`; deleted ones are passed over).
+- Every step now opens with what's already saved for him (`stepStart`): his level (in a synced group my own vote), keeper, positions, cards (the fold opens if he has cards). So going back shows the earlier pick and "הבא" replaces it — clearing cards or positions works too. A skipped player can be rated on the way back. A fresh player opens exactly as before (5, nothing marked).
+- The round is still one list with a pointer, so back then forward never doubles or loses anyone.

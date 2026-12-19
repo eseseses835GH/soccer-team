@@ -2084,6 +2084,7 @@ if (SB_URL) {
   assert(!(await wp.getByRole('dialog', { name: 'התחברות' }).count()), 'wa: 1 + 4 needs no login (v40)');
   await rating.waitFor({ timeout: 5000 }).catch(() => errors.push('wa: no quick rating'));
   assert((await rating.locator('.rate-progress').textContent()) === '1/4' && (await rating.locator('.rate-name').textContent()) === 'אלי', 'wa: rating starts at 1/4 אלי');
+  assert(!(await rating.getByRole('button', { name: 'חזרה' }).count()), 'wa: no "חזרה" on the first player');
   await rating.getByRole('button', { name: 'התקפה', exact: true }).click();
   await pickLevel(rating, 8);
   await rating.getByRole('button', { name: 'הבא' }).click();
@@ -2091,16 +2092,35 @@ if (SB_URL) {
   await pickLevel(rating, 3);
   await rating.getByRole('button', { name: 'הבא' }).click();
   assert((await rating.locator('.rate-name').textContent()) === 'Ben', 'wa: 3/4 is Ben');
+  // "חזרה" (v42): back to דני then אלי, each showing what was picked; change אלי, then forward again.
+  const now = async () => [await rating.locator('.rate-progress').textContent(), await rating.locator('.rate-name').textContent(), await rating.locator('.lw-strip').getAttribute('aria-valuenow')].join(' ');
+  await rating.getByRole('button', { name: 'חזרה' }).click();
+  assert((await now()) === '2/4 דני 3', `wa back: 2/4 דני at 3 (${await now()})`);
+  if (process.env.TOUR_SHOTS) await wp.waitForTimeout(400).then(() => wp.screenshot({ path: `${process.env.TOUR_SHOTS}/rate-back.png` }));
+  await rating.getByRole('button', { name: 'חזרה' }).click();
+  assert((await now()) === '1/4 אלי 8', `wa back: 1/4 אלי at 8 (${await now()})`);
+  assert((await rating.getByRole('button', { name: 'התקפה', exact: true }).getAttribute('aria-pressed')) === 'true', 'wa back: אלי keeps התקפה');
+  assert(!(await rating.getByRole('button', { name: 'חזרה' }).count()), 'wa back: no "חזרה" on the first player');
+  await pickLevel(rating, 9);
+  await rating.getByRole('button', { name: 'הבא' }).click();
+  await rating.getByRole('button', { name: 'הבא' }).click();
+  assert((await now()) === '3/4 Ben 5', `wa back: forward again to Ben (${await now()})`);
   await rating.getByRole('button', { name: 'דילוג' }).click();
   assert((await rating.locator('.rate-progress').textContent()) === '4/4', 'wa: skip goes on');
+  // A skipped player can be rated on the way back.
+  await rating.getByRole('button', { name: 'חזרה' }).click();
+  assert((await now()) === '3/4 Ben 5', `wa back: back to skipped Ben (${await now()})`);
+  await pickLevel(rating, 7);
+  await rating.getByRole('button', { name: 'הבא' }).click();
+  assert((await rating.locator('.rate-progress').textContent()) === '4/4', 'wa back: on to 4/4');
   await rating.getByRole('button', { name: 'סיום' }).click();
   assert(!(await rating.count()), 'wa: "סיום" closes the rating');
   const after = await roster();
   const by = (n) => after.find((p) => p.name === n);
   assert(after.length === 5 && !by('נועם') && !after.some((p) => p.name.startsWith('בלי שם')), `wa: roster ${after.map((p) => p.name)}`);
-  assert(by('אלי')?.attrs.overall === 8 && JSON.stringify(by('אלי')?.positions) === '["att"]', `wa: אלי ${JSON.stringify(by('אלי'))}`);
+  assert(by('אלי')?.attrs.overall === 9 && JSON.stringify(by('אלי')?.positions) === '["att"]', `wa: אלי ${JSON.stringify(by('אלי'))}`);
   assert(by('דני')?.attrs.overall === 3, `wa: דני ${by('דני')?.attrs.overall}`);
-  assert(by('Ben')?.attrs.overall === 5 && !by('Ben')?.positions && !by('Ben')?.canGK && !by('Ben')?.levelVotes, 'wa: skipped Ben stays 5, nothing marked');
+  assert(by('Ben')?.attrs.overall === 7 && !by('Ben')?.positions && !by('Ben')?.canGK && !by('Ben')?.levelVotes, `wa: skipped Ben rated 7 on the way back ${JSON.stringify(by('Ben'))}`);
   assert(by('יוסי כהן')?.attrs.overall === 5, 'wa: closed before יוסי כהן: 5');
 
   // Android share target, through the real service worker.
