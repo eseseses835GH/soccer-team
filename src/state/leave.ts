@@ -7,7 +7,7 @@
  */
 import { suggestSwaps, type Constraints, type EngineOptions, type SwapSuggestion } from '../engine';
 import { buildProblem, cost } from '../engine/cost';
-import { keeperIndex, rotation, shiftFor, shiftOf, withShift, type MatchState } from '../match/match';
+import { gkCount, keeperIndex, rotation, shiftFor, shiftOf, withShift, type MatchState } from '../match/match';
 import { stampSides, teamMembers } from './history';
 import type { GameResult, Player } from './model';
 
@@ -108,7 +108,7 @@ export function holdKeepers(
     const b = teamMembers(next, t);
     const sameGK = a.every((id) => !!before?.has(id) === !!ctx.noGK?.has(id));
     if (sameGK && a.length === b.length && a.every((id, i) => id === b[i]) && shiftOf(prevM, t) === shiftOf(m, t)) continue;
-    const s = keepKeeper(a, b, prevM.conceded[t] ?? 0, ctx.every, ctx.rotate, ctx.noGK, shiftOf(prevM, t), before);
+    const s = keepKeeper(a, b, gkCount(prevM, t, ctx.every), ctx.every, ctx.rotate, ctx.noGK, shiftOf(prevM, t), before);
     out = withShift(out, t, s, rotation(b, ctx.noGK).length);
   }
   return out;

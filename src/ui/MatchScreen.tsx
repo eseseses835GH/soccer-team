@@ -12,6 +12,8 @@ import {
   endOnPenalties,
   addDrawExtraTime,
   inDrawExtraTime,
+  GK_EVERY_GAME,
+  gkCount,
   keeperAt,
   loserOf,
   nextKeeper,
@@ -206,7 +208,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const noGK = noGKIds(state.players);
   const rotate = state.settings.gkMode === 'rotate';
   const every = state.settings.gkSwitchGoals;
-  const keeperId = (t: number) => keeperAt(members(t), m.conceded[t] ?? 0, every, rotate, noGK, shiftOf(m, t));
+  const keeperId = (t: number) => keeperAt(members(t), gkCount(m, t, every), every, rotate, noGK, shiftOf(m, t));
   /** In goal now and next (rotating keepers skip players marked "לא בשער"). */
   const keeper = (t: number) => {
     const k = keeperId(t);
@@ -215,7 +217,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   };
   /** After a match: offer the next keeper for the two teams that played (house rule at some venues). */
   const offerNextKeeper = (next: MatchState) => {
-    if (rotate && [a, b].some((t) => rotation(members(t), noGK).length > 1)) setGkAsk(next.history.length);
+    if (rotate && every !== GK_EVERY_GAME && [a, b].some((t) => rotation(members(t), noGK).length > 1)) setGkAsk(next.history.length);
   };
   const counts = new Array<number>(k).fill(0);
   r.assignment.forEach((t) => counts[t]++);

@@ -808,6 +808,11 @@ function sanitizePlayer(p) {
     ...form !== void 0 ? { form } : {}
   };
 }
+function gkEvery(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 1;
+  const n = Math.round(v);
+  return n === 0 ? 0 : n >= 2 ? 2 : 1;
+}
 function sanitizeSettings(raw) {
   const r = raw ?? {};
   const weights = { ...DEFAULT_WEIGHTS };
@@ -818,7 +823,7 @@ function sanitizeSettings(raw) {
     weights,
     leadershipThreshold: num(r.leadershipThreshold, 1, 10, DEFAULT_SETTINGS.leadershipThreshold),
     gkMode: r.gkMode === "fixed" ? "fixed" : "rotate",
-    gkSwitchGoals: Math.round(num(r.gkSwitchGoals, 1, 5, 1)),
+    gkSwitchGoals: gkEvery(r.gkSwitchGoals),
     matchMinutes: Math.round(num(r.matchMinutes, 1, 60, DEFAULT_SETTINGS.matchMinutes)),
     matchNoLimit: r.matchNoLimit === true,
     drawExtraMinutes: Math.round(num(r.drawExtraMinutes, 0, 10, 2)),
@@ -843,7 +848,7 @@ function parseEvening(raw) {
   if (typeof r.matchNoLimit === "boolean") out.matchNoLimit = r.matchNoLimit;
   if (inRange(r.drawExtraMinutes, 0, 10)) out.drawExtraMinutes = r.drawExtraMinutes;
   if (r.gkMode === "rotate" || r.gkMode === "fixed") out.gkMode = r.gkMode;
-  if (inRange(r.gkSwitchGoals, 1, 5)) out.gkSwitchGoals = r.gkSwitchGoals;
+  if (inRange(r.gkSwitchGoals, 0, 5)) out.gkSwitchGoals = r.gkSwitchGoals;
   return out;
 }
 function withEvening(base, o) {

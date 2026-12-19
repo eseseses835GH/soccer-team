@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { teamMembers, type EveningRecord } from '../state/history';
 import { defaultMatchMs, teamBibs, type GameResult, type Settings } from '../state/model';
-import { inDrawExtraTime, keeperAt, matchLength, score, shiftOf, type MatchState, type Pens } from '../match/match';
+import { gkCount, inDrawExtraTime, keeperAt, matchLength, score, shiftOf, type MatchState, type Pens } from '../match/match';
 import { fail } from './supabase';
 
 export interface LiveClock {
@@ -91,7 +91,7 @@ export interface LivePlayed {
 /** v12: the runner's settings that change how the match runs (never anything about players). */
 export interface LiveRules {
   gkRotate: boolean;
-  /** Keepers rotate every N goals conceded. */
+  /** Keepers rotate every N goals conceded (0 = every match). */
   gkEvery: number;
   /** Default length of a new match; null = no limit. */
   matchMs: number | null;
@@ -168,7 +168,7 @@ export function liveFromState({ result: r, match: m, players, settings, now }: L
   const noGK = new Set(players.filter((p) => p.noGK).map((p) => p.id));
   const teams: LiveTeam[] = Array.from({ length: r.numTeams }, (_, t) => {
     const ids = teamMembers(r, t);
-    return { bib: bibs[t], ids, keeper: keeperAt(ids, m?.conceded[t] ?? 0, settings.gkSwitchGoals, !!m && rotate, noGK, shiftOf(m, t)).now };
+    return { bib: bibs[t], ids, keeper: keeperAt(ids, gkCount(m, t, settings.gkSwitchGoals), settings.gkSwitchGoals, !!m && rotate, noGK, shiftOf(m, t)).now };
   });
   const tonight = new Set([...r.playerIds, ...r.subIds, ...(m?.borrow?.ids ?? [])]);
   const out: LiveData = {
@@ -272,7 +272,7 @@ export function sanitizeLive(raw: unknown): LiveData | null {
   if (ru) {
     out.rules = {
       gkRotate: ru.gkRotate !== false,
-      gkEvery: int(ru.gkEvery, 1, 50) ?? 1,
+      gkEvery: int(ru.gkEvery, 0, 50) ?? 1,
       matchMs: ru.matchMs === null ? null : (int(ru.matchMs, 1) ?? 8 * 60_000),
       drawExtraMinutes: int(ru.drawExtraMinutes, 0, 60) ?? 0,
     };

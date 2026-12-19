@@ -85,7 +85,7 @@ export interface Settings {
   weights: Weights;
   leadershipThreshold: number;
   gkMode: GkMode;
-  /** Keepers rotate every N goals conceded. */
+  /** Keepers rotate every N goals conceded: 1 or 2, or 0 = every match (GK_EVERY_GAME). */
   gkSwitchGoals: number;
   matchMinutes: number;
   /** No time limit: the match clock counts up and never runs out (groups that play to a number of goals). */
@@ -307,6 +307,13 @@ export function sanitizePlayer(p: unknown): Player | null {
   };
 }
 
+/** Keeper switch: 0 (every match), 1 or 2 goals. Older saves had up to 5 goals: 3+ become 2. */
+function gkEvery(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+  const n = Math.round(v);
+  return n === 0 ? 0 : n >= 2 ? 2 : 1;
+}
+
 export function sanitizeSettings(raw: unknown): Settings {
   const r = (raw ?? {}) as Partial<Settings>;
   const weights = { ...DEFAULT_WEIGHTS };
@@ -317,7 +324,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     weights,
     leadershipThreshold: num(r.leadershipThreshold, 1, 10, DEFAULT_SETTINGS.leadershipThreshold),
     gkMode: r.gkMode === 'fixed' ? 'fixed' : 'rotate',
-    gkSwitchGoals: Math.round(num(r.gkSwitchGoals, 1, 5, 1)),
+    gkSwitchGoals: gkEvery(r.gkSwitchGoals),
     matchMinutes: Math.round(num(r.matchMinutes, 1, 60, DEFAULT_SETTINGS.matchMinutes)),
     matchNoLimit: r.matchNoLimit === true,
     drawExtraMinutes: Math.round(num(r.drawExtraMinutes, 0, 10, 2)),

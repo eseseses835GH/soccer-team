@@ -27,8 +27,9 @@ describe('runner evening settings', () => {
     const base = { ...DEFAULT_SETTINGS, theme: 'dark' as const, hasBibs: true, matchMinutes: 9 };
     const s = withEvening(base, { matchMinutes: 12.4, drawExtraMinutes: 3, gkSwitchGoals: 2.6 });
     expect(s).toEqual(sanitizeSettings({ ...base, matchMinutes: 12.4, drawExtraMinutes: 3, gkSwitchGoals: 2.6 }));
-    expect(s).toMatchObject({ matchMinutes: 12, drawExtraMinutes: 3, gkSwitchGoals: 3, theme: 'dark', hasBibs: true, weights: base.weights });
+    expect(s).toMatchObject({ matchMinutes: 12, drawExtraMinutes: 3, gkSwitchGoals: 2, theme: 'dark', hasBibs: true, weights: base.weights });
     expect(withEvening(base, { matchMinutes: 0, drawExtraMinutes: 50 })).toMatchObject({ matchMinutes: 9, drawExtraMinutes: base.drawExtraMinutes });
+    expect(withEvening(base, { gkSwitchGoals: 0 }).gkSwitchGoals).toBe(0);
   });
 
   it("the live snapshot carries tonight's rules, and another runner's phone takes them", () => {

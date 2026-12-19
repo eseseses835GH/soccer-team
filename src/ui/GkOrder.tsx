@@ -70,7 +70,7 @@ export function GkOrderSheet({
   };
   return (
     <Sheet title="סדר שוערים" onClose={onClose}>
-      <p className="hint">מתחלפים אחרי {goalsEvery(every)}</p>
+      <p className="hint">מתחלפים {goalsEvery(every)}</p>
       <div className="gk-teams">
         {teams.map((team, t) => {
           const order = rotation(team.ids, noGK);
