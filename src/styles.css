@@ -1753,11 +1753,18 @@ thead th {
   background: var(--ink);
   color: var(--bg);
 }
-.pair-form .segmented {
-  margin-block-end: 10px;
+.pair-form .row-2 + .row-2 {
+  margin-block-start: 10px;
 }
-.pair-form .row-2 {
-  margin-block-end: 10px;
+.rule-tag {
+  margin-inline-start: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink-2);
+  background: var(--line);
 }
 .pairs {
   margin-block-start: 12px;
@@ -2801,16 +2808,6 @@ thead th {
   min-inline-size: 0;
 }
 .settings-fold .fold-body > :first-child {
-  margin-block-start: 4px;
-}
-.rule-examples {
-  margin: 0 0 12px;
-  padding-inline-start: 18px;
-  font-size: 0.9rem;
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-.rule-examples li + li {
   margin-block-start: 4px;
 }
 .team-preview {

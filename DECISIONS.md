@@ -1142,3 +1142,9 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - Tour note: a full green outline, not just a top line. The arrow leaves the note and lands straight onto the middle of the outlined spot, head in green.
 - Match step text: "שעון ותוצאה. המנצחת נשארת לשחק". Buttons in the note never wrap.
 - Checked on Android sizes 360×640, 360×780, 412×915, iPhone SE and a tablet, light and dark.
+
+## Settings: shorter "מי עם מי", no backup / data sections (v42)
+- **מי עם מי:** the explanation paragraph and examples are gone. Two player pickers, then one tap on the rule itself: ״בקבוצות שונות״ or ״באותה קבוצה״ (disabled until two different players are picked). The list shows "X וY" with a small tag of the rule and an ✕. No segmented control, no "הוספת כלל" button.
+- **Removed from Settings:** "גיבוי" (download a backup file) and "נתונים" (load sample squad, wipe all data). Groups are saved on the server after login, so the user saw no need. The `clearAll` action went with it; `loadSample` stays (empty home / players screen, tour demo). Restoring an old backup file from "ייבוא רשימה" and old `#import=` links still work (`io.ts` untouched).
+- **Login sheet:** the line about groups being saved in Supabase is gone.
+- **Tests:** e2e 8 (no explanation text, one tap adds the rule, buttons wait for two players); e2e 10 builds the backup file from the stored state instead of downloading it, and checks Settings has no backup / data sections.

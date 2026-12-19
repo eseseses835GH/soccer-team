@@ -67,7 +67,7 @@ export function HelpScreen({ focus }: { focus: string }) {
       >
         סיור באפליקציה
       </button>
-      <input className="search help-search" type="search" placeholder="חיפוש: פנדלים, שוער, גיבוי…" aria-label="חיפוש בשאלות" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input className="search help-search" type="search" placeholder="חיפוש: פנדלים, שוער, טיימר…" aria-label="חיפוש בשאלות" value={query} onChange={(e) => setQuery(e.target.value)} />
       {sections.map((s) => (
         <div key={s.id} className="help-section">
           <h2>{s.title}</h2>
