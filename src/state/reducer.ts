@@ -1,6 +1,6 @@
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, type Constraints, type Pair, type Solution } from '../engine';
 import { addTeam, startSession, swapKeepers, type MatchState } from '../match/match';
-import { DEFAULT_SETTINGS, INITIAL_STATE, engineOptions, noGKIds, teamBibs, type AppState, type Player, type Settings } from './model';
+import { DEFAULT_SETTINGS, engineOptions, noGKIds, teamBibs, type AppState, type Player, type Settings } from './model';
 import { addEvening, buildEvening, eveningId, mergeHistory, nightOf, stampSides, teamMembers, type EveningRecord } from './history';
 import { addFromBench, lateArrive, lateJoin, type LateChoice } from './late';
 import { moveBorrowers } from './borrow';
@@ -75,8 +75,7 @@ export type Action =
   | { type: 'mergeHistory'; records: EveningRecord[] }
   | { type: 'deleteEvening'; id: string }
   | { type: 'importPlayers'; players: Player[]; constraints?: Constraints; settings?: Settings }
-  | { type: 'loadSample'; now: number }
-  | { type: 'clearAll' };
+  | { type: 'loadSample'; now: number };
 
 const samePair = (a: Pair, b: Pair) => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
 
@@ -114,7 +113,7 @@ function archive(state: AppState, now: number, id?: string): EveningRecord[] {
 
 export function reducer(state: AppState, action: Action): AppState {
   const next = baseReducer(state, action);
-  if (next === state || action.type === 'clearAll' || action.type === 'endEvening') return next;
+  if (next === state || action.type === 'endEvening') return next;
   const prev = state.match;
   let match = next.match;
   if (!prev || !state.result) return next;
@@ -414,7 +413,5 @@ function baseReducer(state: AppState, action: Action): AppState {
         match: null,
       };
     }
-    case 'clearAll':
-      return INITIAL_STATE;
   }
 }

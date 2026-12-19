@@ -201,12 +201,9 @@ describe('saving evenings', () => {
     expect(s.history).toEqual([]); // nothing was played yet
   });
 
-  it('nothing is saved for a session without matches; wiping clears the history', () => {
+  it('nothing is saved for a session without matches', () => {
     let s = reducer(baseState(), { type: 'endEvening', id: 'x', now: T0 });
     expect(s.history).toEqual([]);
-    s = play(baseState(), [[0]]);
-    s = reducer(s, { type: 'endEvening', id: 'x', now: T0 });
-    expect(reducer(s, { type: 'clearAll' }).history).toEqual([]);
   });
 
   it('the 12-hour new-day reset saves the evening before clearing it', () => {

@@ -245,8 +245,15 @@ assert(/גופיות\s*· אין/.test(await page.locator('details.settings-fold
 await page.locator('summary', { hasText: 'מי עם מי' }).click();
 await page.getByLabel('שחקן ראשון').selectOption({ label: 'אלון' });
 await page.getByLabel('שחקן שני').selectOption({ label: 'גיא' });
-await page.getByRole('button', { name: 'הוספת כלל' }).click();
-assert(await page.getByText(/אלון וגיא\s*· לא באותה קבוצה/).isVisible(), 'rule listed in plain words');
+// v42: no explanatory paragraphs; two players, then one tap on the rule.
+assert(!(await page.locator('#set-rules .hint, #set-rules .rule-examples').count()), 'rules: no explanation text');
+await page.getByRole('button', { name: 'בקבוצות שונות' }).click();
+assert(await page.getByText(/אלון וגיא\s*בקבוצות שונות/).isVisible(), 'rule listed in plain words');
+assert(await page.getByRole('button', { name: 'בקבוצות שונות' }).isDisabled(), 'rule buttons wait for two players');
+if (process.env.TOUR_SHOTS) {
+  await page.locator('#set-rules').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: `${process.env.TOUR_SHOTS}/rules-light.png` });
+}
 assert(/מי עם מי\s*· 1/.test(await page.locator('summary', { hasText: 'מי עם מי' }).innerText()), 'rules summary counts');
 await back();
 await page.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(page);
@@ -278,10 +285,14 @@ await back();
 // 10. Backup file → restore on another phone (players screen → "ייבוא רשימה"). The roster link is gone
 // from Settings (v8), but an old #import= link that was already sent still opens.
 await page.getByRole('button', { name: 'הגדרות' }).click();
-await page.locator('summary', { hasText: /^גיבוי/ }).click();
-assert((await page.getByRole('button', { name: /שליחת קישור/ }).count()) === 0, 'no roster link in Settings');
-const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'הורדת קובץ גיבוי' }).click()]);
-const backupFile = await download.path();
+// v42: Settings has no backup / data section any more (the server keeps the groups); an old backup file still restores.
+assert(!(await page.locator('summary', { hasText: /^(גיבוי|נתונים)/ }).count()), 'no backup / data sections in Settings');
+assert(!(await page.getByRole('button', { name: /שליחת קישור|הורדת קובץ גיבוי|מחיקת כל הנתונים|טעינת סגל לדוגמה/ }).count()), 'no backup / wipe / sample buttons in Settings');
+const backupFile = `${tmpdir()}/kochot-backup-e2e.json`;
+writeFileSync(backupFile, await page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`));
+  return JSON.stringify({ app: 'kochot', v: 2, exportedAt: Date.now(), players: s.players, constraints: s.constraints, settings: s.settings, history: s.history });
+}));
 {
   // Logged out, the restore just goes through (v40); then logging in uploads it.
   const octx = await browser.newContext({ viewport: { width: 390, height: 844 } });

@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ATTR_KEYS, type Constraints } from '../engine';
 import { ATTR_LABELS, GK_EVERY_OPTIONS, goalsEvery } from '../i18n';
-import { makeBackup } from '../state/io';
 import { ACCENTS, BIBS, teamLook, type BibId } from '../state/model';
 import { useGroups, useStore } from '../state/store';
 import { STATUS_TEXT, useSync } from '../sync/SyncProvider';
-import { downloadText } from '../share';
 import { useUi } from './App';
 import { RatingSlider, Segmented, Stepper, Toggle } from './components';
 import { Icon } from './icons';
@@ -13,7 +11,7 @@ import { HelpLink } from './HelpScreen';
 import { OrganizersSheet } from './OrganizersSheet';
 import { SettingsFold } from './SettingsFold';
 
-const RULE_LABEL = { apart: 'לא באותה קבוצה', together: 'תמיד באותה קבוצה' } as const;
+const RULE_LABEL = { apart: 'בקבוצות שונות', together: 'באותה קבוצה' } as const;
 
 const THEME_NAMES = { light: 'בהיר', dark: 'כהה', auto: 'לפי הטלפון' } as const;
 
@@ -28,8 +26,6 @@ export function SettingsScreen({ focus }: { focus?: string }) {
   const { settings, constraints, players } = state;
   const [a, setA] = useState('');
   const [b, setB] = useState('');
-  const [kind, setKind] = useState<keyof Constraints>('apart');
-  const [confirmClear, setConfirmClear] = useState(false);
   const sync = useSync();
   const { current } = useGroups();
   const set = (patch: Partial<typeof settings>) => dispatch({ type: 'setSettings', settings: { ...settings, ...patch } });
@@ -44,9 +40,8 @@ export function SettingsScreen({ focus }: { focus?: string }) {
     set({ bibs: has ? settings.bibs.filter((x) => x !== id) : [...settings.bibs, id] });
   };
 
-  const addPair = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!a || !b || a === b) return notify('בחרו שני שחקנים שונים');
+  const addPair = (kind: keyof Constraints) => {
+    if (!a || !b || a === b) return;
     dispatch({ type: 'addConstraint', kind, pair: [a, b] });
     setA('');
     setB('');
@@ -157,28 +152,10 @@ export function SettingsScreen({ focus }: { focus?: string }) {
       </SettingsFold>
 
       <SettingsFold id="rules" title="מי עם מי" value={ruleCount ? String(ruleCount) : 'אין'}>
-        <p className="hint">אפשר לבקש שני שחקנים שתמיד יהיו בקבוצות שונות, או תמיד באותה קבוצה. החלוקה תשמור על זה. הכללים שייכים לקבוצה ״{current.name}״.</p>
-        <ul className="rule-examples">
-          <li>
-            <strong>לא באותה קבוצה</strong>: למשל שני אחים שתמיד רבים, או שני השוערים.
-          </li>
-          <li>
-            <strong>תמיד באותה קבוצה</strong>: למשל באו באותו אוטו ויוצאים יחד.
-          </li>
-        </ul>
         {players.length < 2 ? (
           <p className="muted">צריך לפחות שני שחקנים.</p>
         ) : (
-          <form className="pair-form" onSubmit={addPair}>
-            <Segmented
-              label="סוג הכלל"
-              value={kind}
-              onChange={setKind}
-              options={[
-                { value: 'apart', label: 'לא באותה קבוצה' },
-                { value: 'together', label: 'תמיד באותה קבוצה' },
-              ]}
-            />
+          <div className="pair-form">
             <div className="row-2">
               <select className="input" aria-label="שחקן ראשון" value={a} onChange={(e) => setA(e.target.value)}>
                 <option value="">שחקן…</option>
@@ -199,41 +176,33 @@ export function SettingsScreen({ focus }: { focus?: string }) {
                   ))}
               </select>
             </div>
-            <button type="submit" className="btn btn-quiet btn-block">
-              הוספת כלל
-            </button>
-          </form>
+            <div className="row-2">
+              {(['apart', 'together'] as const).map((k) => (
+                <button key={k} type="button" className="btn btn-quiet" disabled={!a || !b || a === b} onClick={() => addPair(k)}>
+                  {RULE_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
-        {(['apart', 'together'] as const).map((k) =>
-          constraints[k].length ? (
-            <ul key={k} className="pairs">
-              {constraints[k].map(([x, y], i) => (
-                <li key={`${x}-${y}`}>
+        {ruleCount > 0 && (
+          <ul className="pairs">
+            {(['apart', 'together'] as const).flatMap((k) =>
+              constraints[k].map(([x, y], i) => (
+                <li key={`${k}-${x}-${y}`}>
                   <span>
-                    {nameOf(x)} ו{nameOf(y)} <span className="muted">· {RULE_LABEL[k]}</span>
+                    {nameOf(x)} ו{nameOf(y)} <span className={`rule-tag ${k}`}>{RULE_LABEL[k]}</span>
                   </span>
                   <button type="button" className="icon-btn" aria-label={`הסרת הכלל: ${nameOf(x)} ו${nameOf(y)}`} onClick={() => dispatch({ type: 'removeConstraint', kind: k, index: i })}>
                     <Icon name="close" size={18} />
                   </button>
                 </li>
-              ))}
-            </ul>
-          ) : null,
+              )),
+            )}
+          </ul>
         )}
       </SettingsFold>
 
-
-      <SettingsFold id="backup" title="גיבוי" value={undefined}>
-        <p className="hint">קובץ עם השחקנים, הדירוגים והערבים. שחזור: במסך השחקנים, ״ייבוא רשימה״.</p>
-        <button
-          type="button"
-          className="btn btn-quiet btn-block"
-          disabled={!players.length}
-          onClick={() => downloadText(`kochot-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(makeBackup(players, constraints, settings, Date.now(), state.history), null, 1), 'application/json')}
-        >
-          <Icon name="download" size={20} /> הורדת קובץ גיבוי
-        </button>
-      </SettingsFold>
 
       <SettingsFold id="advanced" title="הנוסחה לחלוקה" value="כמה כל תכונה שוקלת">
         <p className="hint">כמה כל תכונה חשובה כשמשווים בין הקבוצות. 0 = להתעלם.</p>
@@ -295,32 +264,6 @@ export function SettingsScreen({ focus }: { focus?: string }) {
             <b>92</b>
             <span className="score-bar"><span style={{ inlineSize: '92%' }} /></span>
           </span>
-        </div>
-      </SettingsFold>
-
-      <SettingsFold id="data" title="נתונים" value={undefined}>
-        {current.synced && <p className="hint">הקבוצה מסונכרנת: מחיקה כאן תמחק את השחקנים גם אצל שאר המארגנים.</p>}
-        <div className="stack">
-          <button type="button" className="btn btn-quiet btn-block" onClick={() => dispatch({ type: 'loadSample', now: Date.now() })}>
-            טעינת סגל לדוגמה
-          </button>
-          {confirmClear ? (
-            <button
-              type="button"
-              className="btn btn-danger btn-block"
-              onClick={() => {
-                dispatch({ type: 'clearAll' });
-                setConfirmClear(false);
-                notify('הכול נמחק');
-              }}
-            >
-              בטוח? למחוק הכול
-            </button>
-          ) : (
-            <button type="button" className="btn btn-quiet danger btn-block" onClick={() => setConfirmClear(true)}>
-              מחיקת כל הנתונים
-            </button>
-          )}
         </div>
       </SettingsFold>
 

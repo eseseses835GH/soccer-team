@@ -258,7 +258,6 @@ export function AccountSheet({ reason, onClose }: { reason: LoginReason; onClose
           {info}
         </p>
       )}
-      <p className="hint small">אחרי ההתחברות הקבוצות נשמרות גם בשרת (Supabase), כולל הדירוגים. רק מארגני הקבוצה רואים אותן.</p>
     </Sheet>
   );
 }
