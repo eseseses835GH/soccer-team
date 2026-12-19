@@ -1743,6 +1743,61 @@ thead th {
 .bib:not(.on) .swatch {
   opacity: 0.35;
 }
+/* Settings → מראה: a small live sample of the main colour. */
+.look-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-block-start: 12px;
+  padding: 12px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--sunk);
+  pointer-events: none;
+}
+.look-preview .btn {
+  min-block-size: 40px;
+  padding-inline: 14px;
+  font-size: 0.95rem;
+  flex: none;
+}
+.look-tick {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.look-tick::after {
+  content: '';
+  inline-size: 7px;
+  block-size: 13px;
+  border: solid var(--accent-ink);
+  border-width: 0 3px 3px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.look-score {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.look-score b {
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.look-score .score-bar {
+  flex: 1;
+  margin: 0;
+}
+.look-score .score-bar span {
+  background: var(--accent);
+}
 .order {
   font-size: 0.75rem;
   inline-size: 20px;

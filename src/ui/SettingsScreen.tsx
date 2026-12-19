@@ -284,7 +284,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
             { value: 'auto', label: 'לפי הטלפון' },
           ]}
         />
-        <p className="hint">צבע ראשי (כפתורים, סימוני נוכחות וציון האיזון):</p>
+        <p className="hint">צבע ראשי:</p>
         <div className="bibs" role="radiogroup" aria-label="צבע ראשי">
           {ACCENTS.map((c) => (
             <button
@@ -300,6 +300,15 @@ export function SettingsScreen({ focus }: { focus?: string }) {
               {c.name}
             </button>
           ))}
+        </div>
+        {/* A live sample of the chosen colour (it is already applied to :root, so plain var(--accent) follows it). */}
+        <div className="look-preview" aria-hidden="true">
+          <span className="btn btn-primary">עושים כוחות</span>
+          <span className="look-tick" />
+          <span className="look-score">
+            <b>92</b>
+            <span className="score-bar"><span style={{ inlineSize: '92%' }} /></span>
+          </span>
         </div>
       </SettingsFold>
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, STRENGTHS, WEAKNESSES } from '../state/cards';
-import { ALL_POSITIONS } from '../state/positions';
 import { HELP, HELP_ITEMS, searchHelp, type HelpItem } from './help';
 
 const item = (id: string) => HELP_ITEMS.find((i) => i.id === id) as HelpItem;
@@ -13,9 +12,8 @@ describe('help screen data', () => {
     expect(STRENGTHS.length + WEAKNESSES.length).toBe(CARDS.length);
   });
 
-  it('lists every position with its emoji', () => {
-    const shown = rows('icons-positions');
-    for (const p of ALL_POSITIONS) expect(shown).toContainEqual(expect.objectContaining({ emoji: p.emoji, name: p.name }));
+  it('the rating group is only strengths and weaknesses', () => {
+    expect(HELP.find((s) => s.id === 'rating')?.items.map((i) => i.id)).toEqual(['icons-strengths', 'icons-weaknesses']);
   });
 
   it("has unique ids and a non-empty answer, legend or install steps everywhere", () => {

@@ -1037,7 +1037,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await ac.close();
 }
 
-// Help screen: "?" in the top bar, a question opens, and the icon legend lists every card and position
+// Help screen: "?" in the top bar, a question opens, and the icon legend lists every card
 // (read from the add form's chips, so this doesn't need updating when the cards change).
 {
   const hp = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })).newPage();
@@ -1068,10 +1068,11 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(await q.getByText('2 דקות תוספת', { exact: false }).isVisible(), 'help: a question opens with its answer');
   await hp.locator('details.help-q summary', { hasText: /^חוזקות$/ }).click();
   await hp.locator('details.help-q summary', { hasText: /^חולשות$/ }).click();
-  await hp.locator('details.help-q summary', { hasText: /^עמדות$/ }).click();
+  const ratingQs = await hp.locator('details.help-q summary').allInnerTexts();
+  assert(!ratingQs.some((t) => /^עמדות$|רמה מ/.test(t.trim())), 'help: rating group keeps only strengths and weaknesses');
   const legend = await hp.locator('.legend li').evaluateAll((ls) => ls.map((l) => [l.querySelector('.legend-emoji')?.textContent ?? '', l.querySelector('strong')?.textContent ?? '']));
   const has = ([e, n]) => legend.some(([le, ln]) => le === e && ln === n);
-  const missing = [...cards, ...positions].filter((c) => !has(c));
+  const missing = cards.filter((c) => !has(c));
   assert(!missing.length, `help: legend is missing ${missing.map((m) => m.join(' ')).join(', ')}`);
   // Search narrows the list and opens the matches.
   await hp.getByLabel('חיפוש בשאלות').fill('פנדלים');
@@ -1090,6 +1091,26 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await hp.getByRole('button', { name: 'לקבוצות' }).click();
   assert(hp.url().endsWith('#teams'), 'help: back returns to the teams');
   await hp.context().close();
+}
+
+// Settings → מראה: a small sample right under the colours follows the chosen main colour at once.
+{
+  const lp = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })).newPage();
+  lp.on('pageerror', (e) => errors.push(`look: ${e.message}`));
+  await lp.goto(base);
+  await lp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+  await lp.goto(base + '#settings');
+  await lp.locator('#set-look summary').click();
+  const sample = lp.locator('.look-preview');
+  await sample.waitFor();
+  const bg = () => sample.locator('.btn-primary').evaluate((b) => getComputedStyle(b).backgroundColor);
+  const before = await bg();
+  await lp.getByRole('radio', { name: 'כחול' }).click();
+  await lp.waitForTimeout(600); // the button's colour has a short transition
+  const after = await bg();
+  const tick = await sample.locator('.look-tick').evaluate((t) => getComputedStyle(t).backgroundColor);
+  assert(before !== after && after === 'rgb(31, 95, 204)' && tick === after, `look: sample follows the main colour (${before} -> ${after}, tick ${tick})`);
+  await lp.context().close();
 }
 
 // QA pass (v8): a re-split from the teams screen's "changed" banner asks before ending a live evening;

@@ -1,10 +1,9 @@
 import { STRENGTHS, WEAKNESSES, type Card } from '../state/cards';
-import { ALL_POSITIONS, type PositionInfo } from '../state/positions';
 import type { IconName } from './icons';
 
 /**
  * The "שאלות ותשובות" screen (#help), as plain data so the wording is easy to edit.
- * Answers are short paragraphs. The icon legend is built from CARDS and the position list,
+ * Answers are short paragraphs. The icon legend is built from CARDS,
  * so it stays right when cards or emojis change (help.test.ts checks it covers all of them).
  */
 
@@ -41,17 +40,6 @@ export interface HelpSection {
   items: HelpItem[];
 }
 
-const POSITION_TEXT: Record<string, string> = {
-  gk: 'טוב בשער (לא חייב לעמוד בשער).',
-  def: 'חזק בהגנה.',
-  mid: 'חזק בקישור.',
-  att: 'חזק בהתקפה.',
-};
-const positionRow = (p: PositionInfo): LegendRow => ({
-  mark: { emoji: p.emoji },
-  name: p.name,
-  text: POSITION_TEXT[p.id] ?? `חזק ב${p.name}.`,
-});
 const cardRow = (c: Card): LegendRow => ({ mark: { emoji: c.emoji }, name: c.name, text: c.blurb });
 
 export const HELP: HelpSection[] = [
@@ -59,17 +47,6 @@ export const HELP: HelpSection[] = [
     id: 'rating',
     title: 'דירוג שחקנים',
     items: [
-      {
-        id: 'level',
-        q: 'איך נותנים רמה מ־1 עד 10?',
-        a: ['ביחס לחבר׳ה שלכם: 1 = רק התחיל · 5 = באמצע · 10 = הכי טוב אצלנו. מספיק שהסדר נכון.'],
-      },
-      {
-        id: 'icons-positions',
-        q: 'עמדות',
-        a: ['החלוקה מפזרת את העמדות בין הקבוצות.'],
-        legend: ALL_POSITIONS.map(positionRow),
-      },
       {
         id: 'icons-strengths',
         q: 'חוזקות',

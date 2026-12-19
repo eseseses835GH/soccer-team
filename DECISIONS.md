@@ -1142,3 +1142,7 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - Tour note: a full green outline, not just a top line. The arrow leaves the note and lands straight onto the middle of the outlined spot, head in green.
 - Match step text: "שעון ותוצאה. המנצחת נשארת לשחק". Buttons in the note never wrap.
 - Checked on Android sizes 360×640, 360×780, 412×915, iPhone SE and a tablet, light and dark.
+
+## Settings "מראה" shows the colour; help's rating group is only strengths and weaknesses (v42)
+- Under the main-colour choices sits a small sample (a primary button, a checked attendance tick, a "92" balance score with its bar). The chosen colour is applied to the whole app at once, so the sample just uses `--accent` and changes instantly, in light or dark. No more jumping to another screen to see it; the hint shrank to "צבע ראשי:".
+- שאלות ותשובות → "דירוג שחקנים" keeps only "חוזקות" and "חולשות". "איך נותנים רמה מ־1 עד 10?" and "עמדות" were removed (the user asked; the wheel and the position chips explain themselves).
