@@ -14,6 +14,11 @@ describe('keeperTurns', () => {
     ['d', 'e', 'f'],
   ];
 
+  it('every match: one keeper per match, goals ignored', () => {
+    const t = keeperTurns([{ orders, matches: [{ a: 0, b: 1, goals: [g(0), g(1), g(1)] }, { a: 0, b: 1, goals: [] }] }], 0);
+    expect(Object.fromEntries(t)).toEqual({ a: 1, b: 1, d: 1, e: 1 });
+  });
+
   it('counts the keeper who starts each match once per stint', () => {
     const t = keeperTurns([{ orders, matches: [{ a: 0, b: 1, goals: [] }, { a: 0, b: 1, goals: [] }] }], 1);
     expect(Object.fromEntries(t)).toEqual({ a: 1, d: 1 });

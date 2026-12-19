@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { teamMembers } from '../state/history';
-import { DEFAULT_SETTINGS, INITIAL_STATE, defaultAttrs, type AppState, type GameResult, type Player, type Settings } from '../state/model';
+import { DEFAULT_SETTINGS, INITIAL_STATE, defaultAttrs, sanitizeSettings, type AppState, type GameResult, type Player, type Settings } from '../state/model';
 import { reducer } from '../state/reducer';
 import { liveToState } from '../sync/control';
 import { liveFromState, sanitizeLive } from '../sync/live';
-import { addGoal, addTeam, endMatch, keeperAt, nextKeeper, pickKeeper, sanitizeMatch, shiftOf, startClock, startSession, type MatchState } from './match';
+import { GK_EVERY_GAME, addGoal, addTeam, endMatch, gkCount, keeperAt, nextKeeper, pickKeeper, sanitizeMatch, shiftOf, startClock, startSession, type MatchState } from './match';
 
 const p = (id: string, extra: Partial<Player> = {}): Player => ({ id, name: id, attrs: defaultAttrs(5), canGK: false, cards: [], ...extra });
 
@@ -183,5 +183,26 @@ describe('"לא בשער" mid-evening', () => {
   it('no match session: nothing to hold', () => {
     const s = { ...state(r, startSession(2)), match: null };
     expect(mark(s, 'a1', true).match).toBeNull();
+  });
+});
+
+describe('keeper every match (GK_EVERY_GAME)', () => {
+  it('goals do not move the keeper; each finished match does', () => {
+    let m = startSession(3);
+    const order = ['a1', 'a2', 'a3'];
+    const at = (mm: MatchState) => keeperAt(order, gkCount(mm, 0, GK_EVERY_GAME), GK_EVERY_GAME, true).now;
+    expect(at(m)).toBe('a1');
+    m = addGoal(addGoal(m, 1, 1), 1, 2);
+    expect(at(m)).toBe('a1');
+    m = endMatch(m, 0, 3); // team 0 lost and goes out
+    expect(at(m)).toBe('a2');
+    // A match team 0 didn't play doesn't move its keeper.
+    m = endMatch(m, m.onPitch[0], 4);
+    expect(gkCount(m, 0, GK_EVERY_GAME)).toBe(1);
+  });
+
+  it('old saved switch values migrate to 1 / 2 / every match', () => {
+    const s = (v: unknown) => sanitizeSettings({ gkSwitchGoals: v }).gkSwitchGoals;
+    expect([s(undefined), s(1), s(2), s(3), s(5), s(0), s(-2), s('x')]).toEqual([1, 1, 2, 2, 2, 0, 1, 1]);
   });
 });

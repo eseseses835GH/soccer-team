@@ -22,7 +22,7 @@ export function parseEvening(raw: unknown): Partial<EveningRules> | null {
   if (typeof r.matchNoLimit === 'boolean') out.matchNoLimit = r.matchNoLimit;
   if (inRange(r.drawExtraMinutes, 0, 10)) out.drawExtraMinutes = r.drawExtraMinutes;
   if (r.gkMode === 'rotate' || r.gkMode === 'fixed') out.gkMode = r.gkMode;
-  if (inRange(r.gkSwitchGoals, 1, 5)) out.gkSwitchGoals = r.gkSwitchGoals;
+  if (inRange(r.gkSwitchGoals, 0, 5)) out.gkSwitchGoals = r.gkSwitchGoals;
   return out;
 }
 

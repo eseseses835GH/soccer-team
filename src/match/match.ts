@@ -391,7 +391,19 @@ export function dismissDominance(m: MatchState, team: number): MatchState {
   return { ...m, dismissed: { team, atMatch: m.history.length } };
 }
 
-/** Index into a team's keeper order: rotate every `every` goals conceded, moved on by `shift`. */
+/** `gkSwitchGoals` / `every` value: the keeper changes at the start of every match, not after goals. */
+export const GK_EVERY_GAME = 0;
+
+/**
+ * What a team's keeper rotation counts: goals conceded, or with `GK_EVERY_GAME` the matches it
+ * finished tonight. Feed it to keeperAt / keeperIndex as `conceded`.
+ */
+export function gkCount(m: Pick<MatchState, 'conceded' | 'history'> | null | undefined, t: number, every: number): number {
+  if (!m) return 0;
+  return every === GK_EVERY_GAME ? m.history.filter((h) => h.a === t || h.b === t).length : (m.conceded[t] ?? 0);
+}
+
+/** Index into a team's keeper order: rotate every `every` counts (see gkCount), moved on by `shift`. */
 export function keeperIndex(conceded: number, every: number, orderLength: number, shift = 0): number {
   if (orderLength <= 0) return 0;
   const i = Math.floor(conceded / Math.max(1, every)) + shift;
@@ -452,7 +464,7 @@ export function shiftFor(order: string[], id: string, conceded: number, every: n
 
 /** "מי בשער?": put `id` in goal for team `t` now. */
 export function pickKeeper(m: MatchState, t: number, order: string[], id: string, every: number, rotate: boolean, noGK?: ReadonlySet<string>): MatchState {
-  const s = shiftFor(order, id, m.conceded[t] ?? 0, every, rotate, noGK);
+  const s = shiftFor(order, id, gkCount(m, t, every), every, rotate, noGK);
   return s === null ? m : withShift(m, t, s, rotation(order, noGK).length);
 }
 

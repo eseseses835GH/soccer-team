@@ -2467,7 +2467,7 @@ if (SB_URL) {
   const sheet = kp.getByRole('dialog', { name: 'סדר שוערים' });
   await sheet.waitFor({ timeout: 3000 }).catch(() => errors.push('gk order: not shown the first time'));
   assert((await kp.locator('.team .slot').count()) === 0 && !(await kp.locator('.team-grid').innerText()).includes('🧤'), 'gk order: team cards have no 🧤 or numbers');
-  assert((await sheet.getByText('מתחלפים אחרי כל גול').count()) === 1, 'gk order: says how they switch');
+  assert((await sheet.getByText('מתחלפים כל גול').count()) === 1, 'gk order: says how they switch');
   const r = (await stored()).result;
   const t = r.assignment[r.playerIds.indexOf(out.id)];
   assert(t >= 0, 'gk order: the "לא בשער" player is on a team');
@@ -3655,6 +3655,55 @@ if (SB_URL) {
   await tp.waitForFunction(() => document.querySelector('.spin-lab .card-spin')?.getAttribute('data-side') === 'back', null, { timeout: 3000 }).catch(() => errors.push('spin: a finger swipe does not turn the card'));
   await tctx.close();
   console.log('spin: a finger swipe turns the card');
+}
+
+// Settings "משחק" + "שוערים" (v42): "בלי טיימר" hides the length and draw-extra rows; keepers switch
+// every goal / every 2 goals / every match. Every match: a goal doesn't move the keeper, the match end does
+// (and "להחליף שוערים?" isn't asked).
+{
+  const sc = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+  const sp = await sc.newPage();
+  sp.on('pageerror', (e) => errors.push(`gk every game: ${e.message}`));
+  const stored = () => sp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)));
+  await sp.goto(base);
+  await sp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+  await sp.goto(base + '#settings');
+  const game = sp.locator('#set-game');
+  const noTimer = game.locator('label.toggle', { hasText: 'בלי טיימר' });
+  await noTimer.click();
+  assert(!(await game.getByText('אורך משחק').count()) && !(await game.getByText('תוספת זמן בתיקו').count()), 'no timer: length and draw extra hidden');
+  await noTimer.click();
+  assert(await game.getByText('אורך משחק').isVisible(), 'timer back: length shown');
+  await sp.locator('summary', { hasText: 'שוערים' }).click();
+  const every = sp.getByRole('radiogroup', { name: 'מתחלפים כל' });
+  assert(JSON.stringify(await every.getByRole('radio').allInnerTexts()) === '["כל גול","כל 2 גולים","כל משחק"]', `gk every: options ${await every.getByRole('radio').allInnerTexts()}`);
+  await every.getByRole('radio', { name: 'כל משחק' }).click();
+  assert((await stored()).settings.gkSwitchGoals === 0, 'gk every: every match saved as 0');
+  assert((await every.getByRole('radio', { name: 'כל משחק' }).getAttribute('aria-checked')) === 'true', 'gk every: every match picked');
+  assert(/מתחלפים כל משחק/.test(await sp.locator('summary', { hasText: 'שוערים' }).innerText()), 'gk every: summary says every match');
+  if (process.env.TOUR_SHOTS) {
+    await sp.waitForTimeout(500);
+    await sp.evaluate(() => document.getElementById('set-game').scrollIntoView({ block: 'start' }));
+    await sp.screenshot({ path: `${process.env.TOUR_SHOTS}/settings-game-gk.png` });
+  }
+  await sp.goto(base + '#home');
+  if (!(await sp.getByRole('button', { name: 'עושים כוחות' }).isEnabled())) await sp.getByRole('button', { name: /^כולם$/ }).click();
+  await sp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(sp);
+  await sp.waitForSelector('.team');
+  await sp.getByRole('button', { name: /התחלת משחק/ }).click();
+  const keepers = () => sp.locator('.side .keeper').allInnerTexts();
+  const k0 = await keepers();
+  await sp.getByRole('button', { name: /התחלה/ }).click();
+  await sp.getByRole('button', { name: '+ גול' }).last().click();
+  await sp.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
+  assert(JSON.stringify(await keepers()) === JSON.stringify(k0), `gk every game: a goal doesn't move the keeper ${k0} → ${await keepers()}`);
+  await endMatch(sp);
+  await sp.waitForTimeout(300);
+  assert(!(await sp.locator('.notice', { hasText: 'להחליף שוערים?' }).count()), 'gk every game: no "להחליף שוערים?"');
+  // Side 1 (team 2) won and stays: its next match starts with the next keeper.
+  const k1 = await keepers();
+  assert(k1[1] !== k0[1], `gk every game: the winner's keeper changed for the next match ${k0} → ${k1}`);
+  await sc.close();
 }
 
 console.log(`split 22 players in ${dt}ms`);

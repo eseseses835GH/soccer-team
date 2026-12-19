@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ATTR_KEYS, type Constraints } from '../engine';
-import { ATTR_LABELS, goalsEvery } from '../i18n';
+import { ATTR_LABELS, GK_EVERY_OPTIONS, goalsEvery } from '../i18n';
 import { makeBackup } from '../state/io';
 import { ACCENTS, BIBS, teamLook, type BibId } from '../state/model';
 import { useGroups, useStore } from '../state/store';
@@ -57,32 +57,33 @@ export function SettingsScreen({ focus }: { focus?: string }) {
       <HelpLink />
       <div className="group" id="set-game">
         <h2>משחק</h2>
-        <div className="field-row">
-          <span>אורך משחק</span>
-          <Stepper label="אורך משחק בדקות" value={settings.matchMinutes} min={1} max={60} onChange={(matchMinutes) => set({ matchMinutes })} suffix="דק׳" />
-        </div>
-        <Toggle
-          label="בלי טיימר"
-          hint="השעון סופר קדימה ולא שורק בסוף הזמן. אפשר לשנות גם מהשעון במסך המשחק."
-          checked={settings.matchNoLimit}
-          onChange={(matchNoLimit) => set({ matchNoLimit })}
-        />
-        <div className="field-row">
-          <span>תוספת זמן בתיקו</span>
-          <Segmented
-            label="תוספת זמן בתיקו"
-            value={settings.drawExtraMinutes}
-            onChange={(drawExtraMinutes) => set({ drawExtraMinutes })}
-            options={[
-              { value: 0, label: 'בלי' },
-              { value: 1, label: '1' },
-              { value: 2, label: '2' },
-              { value: 3, label: '3' },
-              { value: 5, label: '5' },
-            ]}
-          />
-        </div>
-        <p className="hint">כשהזמן נגמר בתיקו: שריקה, והמשחק ממשיך בתוספת זמן (פעם אחת). אחרי זה, אם עדיין תיקו, מחליטים בפנדלים.</p>
+        {!settings.matchNoLimit && (
+          <div className="field-row">
+            <span>אורך משחק</span>
+            <Stepper label="אורך משחק בדקות" value={settings.matchMinutes} min={1} max={60} onChange={(matchMinutes) => set({ matchMinutes })} suffix="דק׳" />
+          </div>
+        )}
+        <Toggle label="בלי טיימר" checked={settings.matchNoLimit} onChange={(matchNoLimit) => set({ matchNoLimit })} />
+        {!settings.matchNoLimit && (
+          <>
+            <div className="field-row">
+              <span>תוספת זמן בתיקו</span>
+              <Segmented
+                label="תוספת זמן בתיקו"
+                value={settings.drawExtraMinutes}
+                onChange={(drawExtraMinutes) => set({ drawExtraMinutes })}
+                options={[
+                  { value: 0, label: 'בלי' },
+                  { value: 1, label: '1' },
+                  { value: 2, label: '2' },
+                  { value: 3, label: '3' },
+                  { value: 5, label: '5' },
+                ]}
+              />
+            </div>
+            <p className="hint">כשהזמן נגמר בתיקו: שריקה, והמשחק ממשיך בתוספת זמן (פעם אחת). אחרי זה, אם עדיין תיקו, מחליטים בפנדלים.</p>
+          </>
+        )}
         <p className="hint">צלילים:</p>
         <Segmented
           label="צלילים"
@@ -108,22 +109,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
           ]}
         />
         {settings.gkMode === 'rotate' ? (
-          <>
-            <p className="hint">כל קבוצה מקבלת סדר שוערים מוגרל. מתחלפים לפי מספר הגולים שספגו.</p>
-            <div className="field-row">
-              <span>מתחלפים כל</span>
-              <Segmented
-                label="מתחלפים כל"
-                value={settings.gkSwitchGoals}
-                onChange={(gkSwitchGoals) => set({ gkSwitchGoals })}
-                options={[
-                  { value: 1, label: 'גול' },
-                  { value: 2, label: '2 גולים' },
-                  { value: 3, label: '3' },
-                ]}
-              />
-            </div>
-          </>
+          <Segmented label="מתחלפים כל" value={settings.gkSwitchGoals} onChange={(gkSwitchGoals) => set({ gkSwitchGoals })} options={GK_EVERY_OPTIONS} />
         ) : (
           <p className="hint">מסמנים בכרטיס השחקן 🧤 ״טוב בשער״, ואם יש מספיק, כל קבוצה מקבלת אחד כזה שעומד בשער כל המשחק.</p>
         )}

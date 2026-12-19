@@ -1142,3 +1142,8 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - Tour note: a full green outline, not just a top line. The arrow leaves the note and lands straight onto the middle of the outlined spot, head in green.
 - Match step text: "שעון ותוצאה. המנצחת נשארת לשחק". Buttons in the note never wrap.
 - Checked on Android sizes 360×640, 360×780, 412×915, iPhone SE and a tablet, light and dark.
+
+## Settings "משחק" and "שוערים": no-timer hides the length; keepers every goal / 2 goals / match (v42)
+- **No timer vs. length:** they contradicted each other. With "בלי טיימר" on, the length row and "תוספת זמן בתיקו" (with its hint) are hidden, in Settings and in the runner's "הגדרות הערב" — same as the match screen's length sheet already did. The toggle lost its hint (obvious).
+- **Rotating keepers:** exactly three choices, "מתחלפים כל": כל גול (1) · כל 2 גולים (2) · כל משחק (0 = `GK_EVERY_GAME`). The hint paragraph was dropped. "Every match": the rotation counts the matches the team finished tonight instead of goals conceded (`gkCount` in match.ts, used everywhere `conceded` used to be fed to keeperAt/pickKeeper/keepKeeper/live). Goals don't move him; the next match starts with the next keeper. "להחליף שוערים?" after a match isn't offered in that mode (it would skip one). Fair keepers after a shuffle (`keeperTurns`) count one turn per match in that mode.
+- **Migration:** `sanitizeSettings` keeps 0, 1, 2; old 3–5 become 2 (nearest); anything else 1. `parseEvening` and the live snapshot accept 0. Old app versions clamp 0 to 1 (every goal) — harmless; the deployed split-teams function needs a redeploy (core.js regenerated) to keep a runner's "כל משחק".

@@ -22,6 +22,13 @@ export function playersCount(n: number): string {
   return n === 1 ? 'שחקן אחד' : `${n} שחקנים`;
 }
 
+/** Keeper switch choices (0 = every match, GK_EVERY_GAME). */
+export const GK_EVERY_OPTIONS = [
+  { value: 1, label: 'כל גול' },
+  { value: 2, label: 'כל 2 גולים' },
+  { value: 0, label: 'כל משחק' },
+];
+
 export function goalsEvery(n: number): string {
-  return n === 1 ? 'כל גול' : `כל ${n} גולים`;
+  return n === 0 ? 'כל משחק' : n === 1 ? 'כל גול' : `כל ${n} גולים`;
 }

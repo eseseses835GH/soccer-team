@@ -1,6 +1,6 @@
 // Fair keepers after a shuffle (DECISIONS → "Keepers after a shuffle (v38)"): whoever already stood in
 // goal tonight goes after those who haven't, fewest turns first; "לא בשער" stays last.
-import { keeperIndex, rotation } from '../match/match';
+import { GK_EVERY_GAME, keeperIndex, rotation } from '../match/match';
 
 /** One part of tonight (one team set): keeper orders, the matches played, the keeper shifts at the end. */
 export interface KeeperPart {
@@ -13,7 +13,8 @@ export interface KeeperPart {
  * How many turns in goal each player had: per team, the keeper is
  * rotation[(floor(conceded / every) + shift) mod len]. A keeper counts once per stint when his team
  * starts a match with him, or he comes in after a goal and the match goes on (a later goal).
- * The shift is the part's last one (the records don't keep its history).
+ * The shift is the part's last one (the records don't keep its history). Every game
+ * (GK_EVERY_GAME): the count is the team's matches, one keeper per match.
  */
 export function keeperTurns(parts: readonly KeeperPart[], every: number, noGK?: ReadonlySet<string>): Map<string, number> {
   const turns = new Map<string, number>();
@@ -24,6 +25,11 @@ export function keeperTurns(parts: readonly KeeperPart[], every: number, noGK?: 
       if (!r.length) return;
       const shift = part.shifts?.[t] ?? 0;
       const at = (c: number) => r[keeperIndex(c, every, r.length, shift)];
+      if (every === GK_EVERY_GAME) {
+        let played = 0;
+        for (const m of part.matches) if (m.a === t || m.b === t) add(at(played++));
+        return;
+      }
       let conceded = 0;
       let last = -1;
       const stint = () => Math.floor(conceded / Math.max(1, every));
