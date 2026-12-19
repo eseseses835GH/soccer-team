@@ -1,4 +1,3 @@
-import { FREE_PLAYERS } from '../sync/gate';
 import { useEffect, useState } from 'react';
 import { ATTR_KEYS, type Constraints } from '../engine';
 import { ATTR_LABELS, goalsEvery } from '../i18n';
@@ -353,7 +352,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
             </>
           ) : (
             <>
-              <p className="hint">בלי חשבון: קבוצה אחת ועד {FREE_PLAYERS} שחקנים, בטלפון הזה בלבד.</p>
+              <p className="hint">בלי חשבון: קבוצה אחת, בטלפון הזה בלבד.</p>
               <button type="button" className="btn btn-quiet btn-block" onClick={() => sync.openLogin('account')}>
                 התחברות
               </button>

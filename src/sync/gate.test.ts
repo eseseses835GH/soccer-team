@@ -1,46 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { loadIndex, INDEX_KEY, type GroupMeta, type KV } from '../state/groups';
 import { sampleSquad } from '../state/sample';
-import { FREE_PLAYERS, MAX_PLAYERS, afterLoginQueue, gateNewGroup, gatePlayers, limitText, ownCount, shouldAutoUpload } from './gate';
+import { MAX_PLAYERS, afterLoginQueue, gateNewGroup, gatePlayers, gateTeams, limitText, ownCount, shouldAutoUpload } from './gate';
 import { SyncError, fail } from './supabase';
 
 const own = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `p${from + i}` }));
 const meta = (m: Partial<GroupMeta> = {}): GroupMeta => ({ id: 'g', name: 'הקבוצה שלי', synced: false, createdAt: 0, ...m });
 
-describe('free players limit (logged out)', () => {
-  it('is 4 own players', () => {
-    expect(FREE_PLAYERS).toBe(4);
-    expect(gatePlayers(true, own(3), own(1, 3))).toBe('ok');
-    expect(gatePlayers(true, own(4), own(1, 4))).toBe('players');
-  });
-
-  it('counts only non-sample players', () => {
-    const sample = sampleSquad();
-    expect(ownCount([...sample, ...own(2)])).toBe(2);
-    expect(gatePlayers(true, sample, own(4))).toBe('ok');
-    expect(gatePlayers(true, [...sample, ...own(4)], own(1, 4))).toBe('players');
-    // Loading the sample again never needs a login.
-    expect(gatePlayers(true, own(4), sample)).toBe('ok');
-  });
-
-  it('an import past the limit asks once for the whole list', () => {
-    expect(gatePlayers(true, [], own(19))).toBe('players');
-    expect(gatePlayers(true, own(1), own(3, 1))).toBe('ok');
-  });
-
-  it('keeps an old phone with more than 4, but adds no more', () => {
-    expect(gatePlayers(true, own(9), [])).toBe('ok');
-    expect(gatePlayers(true, own(9), own(2))).toBe('ok'); // same ids: nothing new
-    expect(gatePlayers(true, own(9), own(1, 9))).toBe('players');
-  });
-
-  it('never applies when logged in (or login is unavailable)', () => {
-    expect(gatePlayers(false, own(4), own(20, 4))).toBe('ok');
+describe('adding players never needs a login (v40)', () => {
+  it('any number, logged out or in', () => {
+    expect(gatePlayers(own(4), own(1, 4))).toBe('ok');
+    expect(gatePlayers([], own(19))).toBe('ok');
+    expect(gatePlayers(own(9), own(2))).toBe('ok'); // same ids: nothing new
   });
 
   it(`a group holds at most ${MAX_PLAYERS} players, for everyone`, () => {
-    expect(gatePlayers(false, own(MAX_PLAYERS - 1), own(1, 500))).toBe('ok');
-    expect(gatePlayers(false, own(MAX_PLAYERS), own(1, 500))).toBe('full');
+    expect(gatePlayers(own(MAX_PLAYERS - 1), own(1, 500))).toBe('ok');
+    expect(gatePlayers(own(MAX_PLAYERS), own(1, 500))).toBe('full');
+    expect(gatePlayers(own(MAX_PLAYERS), own(2))).toBe('ok'); // nothing new
+  });
+});
+
+describe('making teams asks a logged-out organizer to log in (v40)', () => {
+  it('own players, logged out', () => {
+    expect(gateTeams(true, own(1))).toBe('teams');
+    expect(gateTeams(false, own(20))).toBe('ok');
+  });
+  it('never for sample players or the demo group', () => {
+    const sample = sampleSquad();
+    expect(ownCount([...sample, ...own(2)])).toBe(2);
+    expect(gateTeams(true, sample)).toBe('ok');
+    expect(gateTeams(true, own(10), true)).toBe('ok');
   });
 });
 
@@ -55,42 +45,43 @@ describe('blocked action → login → continues', () => {
   /** The app's flow in miniature: gate, open login with the action, the login fires the queue. */
   function app(loggedOut: boolean) {
     const q = afterLoginQueue();
-    const players = own(4);
+    const players = own(6);
     const opened: string[] = [];
-    const add = (p: { id: string }) => {
-      const r = gatePlayers(loggedOut, players, [p]);
-      const go = () => players.push(p);
-      if (r === 'players') {
+    let teams = 0;
+    const make = () => {
+      const r = gateTeams(loggedOut, players);
+      const go = () => teams++;
+      if (r === 'teams') {
         opened.push(r);
         q.set(go);
       } else go();
     };
-    return { q, players, opened, add };
+    return { q, opened, make, teams: () => teams };
   }
 
-  it('the 5th player opens login and is added after it', () => {
+  it('"עושים כוחות" opens login and makes the teams after it', () => {
     const a = app(true);
-    a.add({ id: 'p4' });
-    expect(a.opened).toEqual(['players']);
-    expect(a.players).toHaveLength(4);
+    a.make();
+    expect(a.opened).toEqual(['teams']);
+    expect(a.teams()).toBe(0);
     expect(a.q.run()).toBe(true);
-    expect(a.players.map((p) => p.id)).toContain('p4');
-    expect(a.q.run()).toBe(false); // only once (a token refresh doesn't add him again)
+    expect(a.teams()).toBe(1);
+    expect(a.q.run()).toBe(false); // only once (a token refresh doesn't make them again)
   });
 
   it('closing the login sheet drops it', () => {
     const a = app(true);
-    a.add({ id: 'p4' });
+    a.make();
     a.q.clear();
     a.q.run();
-    expect(a.players).toHaveLength(4);
+    expect(a.teams()).toBe(0);
   });
 
-  it('logged in: added right away', () => {
+  it('logged in: right away', () => {
     const a = app(false);
-    a.add({ id: 'p4' });
+    a.make();
     expect(a.opened).toEqual([]);
-    expect(a.players).toHaveLength(5);
+    expect(a.teams()).toBe(1);
   });
 });
 

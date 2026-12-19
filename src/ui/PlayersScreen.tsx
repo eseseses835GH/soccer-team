@@ -149,7 +149,6 @@ export function PlayersScreen() {
     if (nameTaken(n)) return setError('כבר יש שחקן בשם הזה. אפשר להוסיף כינוי, למשל "דני ג׳"');
     const votes = voter ? { levelVotes: { [voter]: level } } : {};
     const player = withPositions<Player>({ id: newId(), name: n, attrs: { ...attrs, overall: level }, canGK, cards, ...votes }, positions);
-    // Logged out past the free limit: log in first, then he's added (v13).
     gate([player], () => {
       dispatch({ type: 'addPlayer', player, present: true });
       setFresh(player.id);
@@ -160,7 +159,7 @@ export function PlayersScreen() {
       setPositions([]);
       setError(null);
       nameRef.current?.focus();
-    }, { present: true });
+    });
   };
 
   const fixedKeepers = state.settings.gkMode === 'fixed';

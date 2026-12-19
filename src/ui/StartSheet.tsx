@@ -64,24 +64,18 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
 
   const add = () => {
     const rate = players.filter((p) => !leveled.includes(p.id)).map((p) => p.id);
-    gate(
-      players,
-      () => {
-        drafts.delete(gid);
-        // After a login the roster may have changed meanwhile.
-        const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
-        const fresh = players.filter((p) => !taken.has(nameKey(p.name)));
-        for (const p of fresh) dispatch({ type: 'addPlayer', player: p });
-        const toRate = fresh.filter((p) => rate.includes(p.id)).map((p) => p.id);
-        if (toRate.length) setStep(startRound(toRate));
-        else finish();
-      },
-      // A login that reloads the page: ResumeAdd adds them, rates them and ticks them for tonight.
-      { rate, tonight: true },
-    );
+    gate(players, () => {
+      drafts.delete(gid);
+      const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
+      const fresh = players.filter((p) => !taken.has(nameKey(p.name)));
+      for (const p of fresh) dispatch({ type: 'addPlayer', player: p });
+      const toRate = fresh.filter((p) => rate.includes(p.id)).map((p) => p.id);
+      if (toRate.length) setStep(startRound(toRate));
+      else finish();
+    });
   };
 
-  if (step === 'file') return <ImportSheet onClose={finish} tonight />;
+  if (step === 'file') return <ImportSheet onClose={finish} />;
   if (step !== 'paste') return <QuickRate title={RATE_TITLE} round={step} onRound={setStep} onClose={finish} />;
 
   return (

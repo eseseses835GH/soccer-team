@@ -3,7 +3,7 @@ import { Avatar } from '../photos/Avatar';
 import { MIN_TEAM_SIZE, planFormat, type FormatPlan } from '../engine';
 import { newId, type Player } from '../state/model';
 import { checkInList, newGuest, withoutGuests } from '../state/guests';
-import { presentPlayers, useGroups, useStore } from '../state/store';
+import { isDemoGroup, presentPlayers, useGroups, useStore } from '../state/store';
 import { CardsButton } from '../card/CardsButton';
 import { useUi } from './App';
 import { shouldOfferInstall } from '../state/install';
@@ -12,7 +12,8 @@ import { InstallCard, useInstall } from './InstallPrompt';
 import { LateSheet } from './LateSheet';
 import { GuestSheet } from './GuestSheet';
 import { usePlayerGate } from './useGate';
-import { useVoterId } from '../sync/SyncProvider';
+import { useSync, useVoterId } from '../sync/SyncProvider';
+import { gateTeams } from '../sync/gate';
 import { Welcome, shouldWelcome } from './Welcome';
 import { StartSheet } from './StartSheet';
 import { splitTeams } from './split';
@@ -64,6 +65,7 @@ export function HomeScreen() {
   const [arrived, setArrived] = useState<Player | null>(null);
   const [guest, setGuest] = useState(false);
   const gate = usePlayerGate();
+  const sync = useSync();
   const voter = useVoterId();
   // Teams are already made: someone ticked now arrived late. Don't reshuffle: the late sheet with him picked.
   const inTeams = new Set(state.result ? [...state.result.playerIds, ...state.result.subIds] : []);
@@ -95,7 +97,7 @@ export function HomeScreen() {
       dispatch({ type: 'addPlayer', player: p, present: !state.result });
       if (state.result) setArrived(p);
       else notify(`${p.name} נוסף כאורח`);
-    }, { present: !state.result });
+    });
     return null;
   };
 
@@ -104,12 +106,20 @@ export function HomeScreen() {
   const live = state.match;
   const played = live ? live.history.length : 0;
 
-  const go2 = async () => {
+  const go2 = () => {
     if (!plan || busy) return;
     setConfirmResplit(false);
+    // A logged-out organizer pasted and rated freely: the login comes here (v40), never mid-evening.
+    // Logged in on this page (the email code): the teams are made right away; Google reloads the
+    // page, back here with everyone still ticked.
+    if (!live && current.role !== 'player' && gateTeams(sync.loggedOut, state.players, isDemoGroup(current.id)) === 'teams')
+      return sync.openLogin('teams', () => void split());
+    void split();
+  };
+  const split = async () => {
     setBusy(true);
     try {
-      if (await splitTeams(state, dispatch)) go('teams');
+      if (await splitTeams(groups.latest().app, dispatch)) go('teams');
     } catch {
       notify('משהו השתבש, נסו שוב');
     } finally {
