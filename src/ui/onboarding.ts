@@ -31,7 +31,7 @@ export const ORG_STEPS: TourStep[] = [
   { route: 'home', sel: ['[data-tour="split"]'], text: 'לוחצים ״עושים כוחות״\nומקבלים קבוצות' },
   { route: 'teams', sel: ['.teams .score'], text: 'כמה הכוחות שווים\n(100 = מושלם)', needs: 'teams' },
   { route: 'teams', sel: ['.team .member'], text: 'נוגעים בשחקן ואז באחר\nכדי להחליף ביניהם', needs: 'teams' },
-  { route: 'match', sel: ['.match .clock', '.match .pitch'], text: 'טיימר, גול,\nומנצחת נשארת', needs: 'match' },
+  { route: 'match', sel: ['.match .clock', '.match .pitch'], text: 'שעון ותוצאה.\nהמנצחת נשארת לשחק', needs: 'match' },
   { route: 'home', sel: ['[data-tour="players"]', '.topbar .help-btn'], text: 'כאן מוסיפים שחקנים,\nושאלות בעזרה' },
 ];
 
@@ -125,14 +125,16 @@ export function placeNote(box: Box | null, vw: number, vh: number, cardH: number
   let top = below ? box.y + box.h + gap : box.y - gap - cardH;
   top = Math.max(M, Math.min(top, vh - cardH - M));
   const ax = Math.min(Math.max(box.x + box.w / 2, 40), vw - 40);
-  const ay = below ? box.y + box.h + 6 : box.y - 6;
-  const bend = ax < vw / 2 ? 30 : -30;
-  const sx = vw / 2 + bend;
+  const ay = below ? box.y + box.h + 8 : box.y - 8;
+  // Leaves the note a little toward the middle, lands straight up/down onto the hole's edge,
+  // so the head always points right at it.
+  const sx = Math.min(Math.max(ax + (vw / 2 - ax) * 0.4, 50), vw - 50);
   const sy = below ? top - 8 : top + cardH + 8;
   const room = below ? sy - ay : ay - sy;
   if (!cardH || room <= 18) return { top, arrow: null };
   const r = (n: number) => Math.round(n);
-  return { top, arrow: `M ${r(sx)} ${r(sy)} Q ${r((sx + ax) / 2 + bend)} ${r((sy + ay) / 2)} ${r(ax)} ${r(ay)}` };
+  const my = (sy + ay) / 2;
+  return { top, arrow: `M ${r(sx)} ${r(sy)} C ${r(sx)} ${r(my)} ${r(ax)} ${r(my)} ${r(ax)} ${r(ay)}` };
 }
 
 // --- Flags (never throw: storage.ts) ---

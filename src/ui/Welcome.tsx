@@ -1,6 +1,6 @@
 import { loadJSON, saveJSON } from '../state/storage';
 import { PENDING_JOIN } from '../sync/SyncProvider';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BallMark } from './art';
 
 /** Per phone: the first-visit splash was seen. */
@@ -26,7 +26,27 @@ const SCATTER: [number, number, number][] = [
   [150, 236, -6], [40, 270, 5], [176, 76, 8], [110, 30, -4], [10, 120, -7],
 ];
 
+/** Counts 0 → 96 after the names land (plain JS: Safari won't animate a CSS counter). */
+function useCountUp(to: number, delay: number, ms: number) {
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [n, setN] = useState(still ? to : 0);
+  useEffect(() => {
+    if (still) return;
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - t0) / ms));
+      setN(Math.round(to * (1 - (1 - p) ** 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, delay, ms, still]);
+  return n;
+}
+
 export function Welcome({ onStart, onTour, onClose }: { onStart: () => void; onTour: () => void; onClose: () => void }) {
+  const score = useCountUp(96, 2400, 1100);
   const done = (fn: () => void) => () => {
     markWelcomed();
     fn();
@@ -61,7 +81,7 @@ export function Welcome({ onStart, onTour, onClose }: { onStart: () => void; onT
           );
         })}
         <div className="hello-score">
-          <b className="hello-num" />
+          <b className="hello-num">{score}</b>
           <small>מאוזן מאוד</small>
         </div>
       </div>
@@ -71,11 +91,11 @@ export function Welcome({ onStart, onTour, onClose }: { onStart: () => void; onT
           <br />
           בלי ויכוחים.
         </h1>
-        <button type="button" className="hello-go" onClick={done(onStart)}>
+        <button type="button" className="hello-go" onClick={done(onTour)}>
           בוא נתחיל
         </button>
-        <button type="button" className="hello-tour" onClick={done(onTour)}>
-          סיור קצר
+        <button type="button" className="hello-tour" onClick={done(onStart)}>
+          דילוג
         </button>
       </div>
     </div>

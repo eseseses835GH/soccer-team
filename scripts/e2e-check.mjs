@@ -2154,9 +2154,9 @@ if (SB_URL) {
   const sheet = wp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ });
   assert(await sheet.isVisible(), 'welcome: shown on the first visit');
   assert(await sheet.getByRole("heading", { name: /קבוצות שוות/ }).isVisible(), "welcome: the headline");
-  assert(await sheet.getByRole('button', { name: 'סיור קצר' }).isVisible(), 'welcome: "סיור קצר" is offered');
-  await sheet.getByRole('button', { name: 'בוא נתחיל' }).click();
-  assert(await wp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'welcome: "בוא נתחיל" opens the paste sheet');
+  assert(await sheet.getByRole('button', { name: 'דילוג' }).isVisible(), 'welcome: "דילוג" is offered');
+  await sheet.getByRole('button', { name: 'דילוג' }).click();
+  assert(await wp.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'welcome: "דילוג" opens the paste sheet');
   await wp.evaluate(() => {
     const k = Object.keys(localStorage).filter((x) => x.startsWith('kochot:group'));
     k.forEach((x) => localStorage.removeItem(x));
@@ -2184,9 +2184,9 @@ if (SB_URL) {
   const sp = await sc.newPage();
   sp.on('pageerror', (e) => errors.push(`start: ${e.message}`));
   await sp.goto(base);
-  await sp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'בוא נתחיל' }).click();
+  await sp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'דילוג' }).click();
   const paste = sp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
-  assert(await paste.isVisible(), 'start: "בוא נתחיל" opens the paste sheet');
+  assert(await paste.isVisible(), 'start: "דילוג" opens the paste sheet');
   const names = ['אלי', 'דני', 'יוסי כהן', 'Ben', 'נועם', 'ליאור', 'עומר', 'רז', 'שחר', 'תומר'];
   await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
   await paste.getByRole('button', { name: 'הוספה (10)' }).click();
@@ -2239,7 +2239,7 @@ if (SB_URL) {
   const kp = await kc.newPage();
   kp.on('pageerror', (e) => errors.push(`keep names: ${e.message}`));
   await kp.goto(base);
-  await kp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'בוא נתחיל' }).click();
+  await kp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'דילוג' }).click();
   const paste = kp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
   const names = ['אלי', 'דני', 'יוסי', 'נועם', 'ליאור', 'עומר'];
   await paste.getByLabel('השמות').fill(names.join('\n'));
@@ -2293,9 +2293,9 @@ if (SB_URL) {
   const stored = () => tp.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('kochot:group')).map((k) => [k, localStorage.getItem(k)])));
   await tp.goto(base);
   const before = await stored();
-  await tp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'סיור קצר' }).click();
+  await tp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'בוא נתחיל' }).click();
   const coach = tp.getByRole('dialog', { name: /^סיור/ });
-  await coach.waitFor({ timeout: 5000 }).catch(() => errors.push('tour: no tour after "סיור קצר"'));
+  await coach.waitFor({ timeout: 5000 }).catch(() => errors.push('tour: no tour after "בוא נתחיל"'));
   const next = tp.locator('.coach-next');
   const stepNo = async () => Number((await coach.getAttribute('aria-label'))?.match(/^סיור · (\d+) מתוך/)?.[1]);
   const total = Number((await coach.getAttribute('aria-label'))?.match(/מתוך (\d+)/)?.[1]);

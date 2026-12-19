@@ -3162,11 +3162,6 @@ thead th {
 }
 
 /* ---------- first visit: the splash (v40) ---------- */
-@property --score {
-  syntax: '<integer>';
-  initial-value: 50;
-  inherits: false;
-}
 .hello {
   position: fixed;
   inset: 0;
@@ -3277,12 +3272,9 @@ thead th {
   font-size: 1.7rem;
   font-weight: 900;
   line-height: 1;
-  counter-reset: s var(--score);
-  --score: 96;
-  animation: hello-count 1s 2.4s ease-out both;
-}
-.hello-num::after {
-  content: counter(s);
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 2ch;
+  text-align: center;
 }
 .hello-score small {
   font-weight: 800;
@@ -3356,11 +3348,6 @@ thead th {
 @keyframes hello-fly {
   from {
     transform: translate(var(--sx), var(--sy)) rotate(var(--r));
-  }
-}
-@keyframes hello-count {
-  from {
-    --score: 50;
   }
 }
 @keyframes hello-rise {
@@ -4024,7 +4011,7 @@ thead th {
   padding: 16px 16px 12px;
   border-radius: var(--r-lg);
   background: var(--surface);
-  border-block-start: 4px solid var(--accent);
+  border: 2.5px solid var(--accent);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
   animation: coach-note 0.45s 0.15s ease-out both;
 }
@@ -4045,6 +4032,7 @@ thead th {
 }
 .coach-box button {
   min-block-size: 40px;
+  white-space: nowrap;
   border: 0;
   background: none;
   font: inherit;

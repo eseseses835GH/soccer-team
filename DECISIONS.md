@@ -1135,3 +1135,10 @@ A new organizer pastes names and rates them with no login at all; the login shee
 - **Logged in on the same page** (email code / password): the queued `then` makes the teams right away from the latest state and goes to the teams screen. **Google** reloads the page: the roster, levels and ticks are all in the local group, so he's back on home with everyone ticked and presses "עושים כוחות" again; the welcome doesn't come back (the roster isn't empty). The local group still goes to the cloud by itself after the login (`shouldAutoUpload`, unchanged).
 - **Removed** the v39 pending-add machinery (`sync/pendingAdd.ts`, `ui/ResumeAdd.tsx`, `kochot:pendingAdd`): nothing waits for a login any more. The other login gates (new group, invite, upload) are unchanged.
 - e2e: main flow imports 19 logged out with no sheet, "עושים כוחות" → sheet → close makes nothing → login on the page → teams + upload; 18 (sample makes teams free; 6 own players no login; "עושים כוחות" → login → new teams + upload); 19 / 20b (paste and rate with no login; 20b: "עושים כוחות" → login → teams); 20b1 rewritten for the Google case (paste 6 → rate → "עושים כוחות" → sheet → stored session + reload → no welcome, 6 ticked with levels → teams, uploaded). Other flows that make teams on a fresh phone log in through `teamsLogin` (a mocked Supabase; a phone with no mock yet keeps its group local).
+
+## v41 — splash and tour polish
+- Splash: the score climbs 0→96 in JS (Safari didn't animate the CSS counter, it just jumped).
+- "בוא נתחיל" opens the tour; the small link under it is "דילוג" (straight to pasting names).
+- Tour note: a full green outline, not just a top line. The arrow leaves the note and lands straight onto the middle of the outlined spot, head in green.
+- Match step text: "שעון ותוצאה. המנצחת נשארת לשחק". Buttons in the note never wrap.
+- Checked on Android sizes 360×640, 360×780, 412×915, iPhone SE and a tablet, light and dark.

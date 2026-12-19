@@ -178,7 +178,7 @@ export default function Tour({
             {hole && <rect x={hole.x} y={hole.y} width={hole.w} height={hole.h} rx={radius} fill="black" />}
           </mask>
           <marker id="coach-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M1 1 L7 5 L1 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M1 1 L7 5 L1 9" fill="none" style={{ stroke: 'var(--coach)' }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </marker>
         </defs>
         <rect width="100%" height="100%" mask="url(#coach-hole)" className="coach-shade" />
