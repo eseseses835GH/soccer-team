@@ -52,6 +52,20 @@ async function sharePicture(pg, file) {
   mkdirSync(shareOut, { recursive: true });
   writeFileSync(`${shareOut}/${file}`, Buffer.from(sh.url.split(',')[1], 'base64'));
 }
+// v40: a logged-out organizer logs in on "עושים כוחות" (adding players never asks). Flows that aren't
+// about the login: if the sheet opens, log in on a mocked Supabase (nothing reaches the real one). A
+// phone with no mock yet keeps its group local (the upload can't reach the server), as these flows expect.
+async function teamsLogin(pg) {
+  const sheet = pg.getByRole('dialog', { name: 'התחברות' });
+  await Promise.race([pg.locator('.team').first().waitFor({ timeout: 10000 }), sheet.waitFor({ timeout: 10000 })]).catch(() => {});
+  if (!(await sheet.isVisible())) return;
+  const c = pg.context();
+  if (!pg.__cloud && !c.__cloud) {
+    await cloudRoutes(c, cloudServer());
+    await c.route(/supabase\.co\/rest\/v1\/rpc\/create_group/, (r) => r.abort('internetdisconnected'));
+  }
+  await loginInSheet(pg);
+}
 const back = () => page.getByRole('button', { name: /^חזרה$/ }).click();
 const teamSizes = () => page.locator('.team').evaluateAll((cs) => cs.map((c) => c.querySelectorAll('.member').length));
 const teamOf = (name) =>
@@ -107,37 +121,40 @@ await back();
 assert(await page.getByRole('button', { name: 'עושים כוחות' }).isDisabled(), 'split disabled with 3 players');
 assert(await page.getByText(/צריך לפחות 4 שחקנים/).isVisible(), 'not-enough hint');
 
-// 3. Import a pasted list (19 more players → 22). Logged out that's past the 4 free players (v13):
-// the login sheet opens; after logging in the import goes through and the group is uploaded by itself.
+// 3. Import a pasted list (19 more players → 22). Logged out, adding never asks to log in (v40).
 await page.getByRole('button', { name: 'השחקנים' }).click();
 await page.getByRole('button', { name: /ייבוא רשימה/ }).click();
 const list = Array.from({ length: 19 }, (_, i) => `שחקן ${i + 1}, ${1 + (i % 10)}${i === 3 ? ', שוער' : ''}${i === 5 ? ', הסלע' : ''}${i % 4 === 1 ? ', הגנה' : ''}${i % 4 === 2 ? ', חלוץ קשר' : ''}`).join('\n');
 await page.getByLabel('רשימת שחקנים').fill(list + '\nאלון 5');
 assert(await page.getByText('19 שחקנים מוכנים, אחד דולג').isVisible(), 'import preview counts');
 await page.getByRole('button', { name: /הוספת 19 שחקנים/ }).click();
-assert(await page.getByRole('dialog', { name: 'התחברות' }).getByText('כדי להוסיף עוד שחקנים צריך להתחבר').isVisible(), 'gate: import past 4 asks to log in');
-assert((await page.locator('.roster li').count()) === 3, 'gate: nothing imported before the login');
-// Closing the login sheet drops the action; trying again asks again.
-await page.getByRole('dialog', { name: 'התחברות' }).getByRole('button', { name: 'סגירה' }).click();
-assert((await page.locator('.roster li').count()) === 3 && cloud.logins === 0, 'gate: closing the login adds nobody');
-await page.getByRole('button', { name: /הוספת 19 שחקנים/ }).click();
-await loginInSheet(page);
-await page.waitForFunction(() => document.querySelectorAll('.roster li').length === 22, null, { timeout: 5000 }).catch(() => {});
-assert((await page.locator('.roster li').count()) === 22, 'import adds 19 after logging in');
-assert(!(await page.getByLabel('רשימת שחקנים').count()), 'the import sheet closes after the login');
-await page.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced, null, { timeout: 5000 }).catch(() => {});
-const up = cloud.calls.filter((c) => c.rpc === 'create_group');
-assert(up.length === 1 && up[0].body.p_data.players.length >= 3, `the local group is uploaded after login (${up.length} uploads, ${up[0]?.body.p_data.players.length} players)`);
-assert(await page.evaluate(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced), 'the local group is a cloud group now');
-await page.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:sync:' + JSON.parse(localStorage.getItem('kochot:groups')).currentId) ?? 'null')?.base?.players?.length === 22, null, { timeout: 8000 }).catch(() => errors.push('the imported players reach the server'));
+assert(!(await page.getByRole('dialog', { name: 'התחברות' }).count()), 'gate: adding players never asks to log in (v40)');
+assert((await page.locator('.roster li').count()) === 22, 'import adds 19 logged out');
+assert(cloud.logins === 0, 'still logged out after the import');
 await back();
 
 // 4. Persistence across reload; tick everyone; 22 players, 5-a-side → 4 teams of 5 + 2 subs.
+// Logged out, "עושים כוחות" asks to log in (v40); closing makes nothing; logged in on this page (the
+// email code) the teams are made right away, and the local group is uploaded by itself.
 await page.reload();
 await page.getByRole('button', { name: /^כולם$/ }).click();
 assert(await page.getByText('5 נגד 5 · 2 קבוצות בחוץ · 2 מחליפים').isVisible(), 'plan sentence for 22 @5');
-const t0 = Date.now();
 await page.getByRole('button', { name: 'עושים כוחות' }).click();
+assert(await page.getByRole('dialog', { name: 'התחברות' }).getByText('כדי לעשות כוחות צריך להתחבר. זה חינם ולוקח רגע.').isVisible(), 'gate: עושים כוחות asks to log in');
+await page.getByRole('dialog', { name: 'התחברות' }).getByRole('button', { name: 'סגירה' }).click();
+assert(!(await page.locator('.team').count()) && cloud.logins === 0, 'gate: closing the login makes no teams');
+await page.getByRole('button', { name: 'עושים כוחות' }).click();
+await loginInSheet(page);
+await page.waitForSelector('.team', { timeout: 5000 }).catch(() => errors.push('gate: the teams are made after logging in on the page'));
+await page.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced, null, { timeout: 5000 }).catch(() => {});
+const up = cloud.calls.filter((c) => c.rpc === 'create_group');
+assert(up.length === 1 && up[0].body.p_data.players.length === 22, `the local group is uploaded after login (${up.length} uploads, ${up[0]?.body.p_data.players.length} players)`);
+assert(await page.evaluate(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced), 'the local group is a cloud group now');
+await page.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:sync:' + JSON.parse(localStorage.getItem('kochot:groups')).currentId) ?? 'null')?.base?.players?.length === 22, null, { timeout: 8000 }).catch(() => errors.push('the imported players reach the server'));
+await back();
+await page.reload();
+const t0 = Date.now();
+await page.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(page);
 await page.waitForSelector('.team');
 const dt = Date.now() - t0;
 assert(dt < 1500, `split took ${dt}ms`);
@@ -232,7 +249,7 @@ await page.getByRole('button', { name: 'הוספת כלל' }).click();
 assert(await page.getByText(/אלון וגיא\s*· לא באותה קבוצה/).isVisible(), 'rule listed in plain words');
 assert(/מי עם מי\s*· 1/.test(await page.locator('summary', { hasText: 'מי עם מי' }).innerText()), 'rules summary counts');
 await back();
-await page.getByRole('button', { name: 'עושים כוחות' }).click();
+await page.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(page);
 await page.waitForSelector('.team');
 const ta = await teamOf('אלון');
 const tg = await teamOf('גיא');
@@ -266,7 +283,7 @@ assert((await page.getByRole('button', { name: /שליחת קישור/ }).count(
 const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'הורדת קובץ גיבוי' }).click()]);
 const backupFile = await download.path();
 {
-  // Logged out, 23 players are past the free 4 (v13): log in first, then the restore goes through.
+  // Logged out, the restore just goes through (v40); then logging in uploads it.
   const octx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const ocloud = cloudServer();
   await cloudRoutes(octx, ocloud);
@@ -275,9 +292,14 @@ const backupFile = await download.path();
   await other.goto(base + '#players');
   await other.getByRole('button', { name: /ייבוא רשימה/ }).click();
   await other.locator('input[type=file]').setInputFiles({ name: 'kochot-backup.json', mimeType: 'application/json', buffer: (await import('node:fs')).readFileSync(backupFile) });
-  await other.getByRole('dialog', { name: 'התחברות' }).getByText('כדי להוסיף עוד שחקנים').waitFor({ timeout: 5000 }).catch(() => errors.push('gate: a backup past 4 asks to log in'));
-  assert((await other.locator('.roster li').count()) === 0, 'gate: nothing restored before the login');
+  await other.waitForSelector('.roster li');
+  assert(!(await other.getByRole('dialog', { name: 'התחברות' }).count()), 'gate: a backup restores without a login');
+  await other.getByRole('button', { name: /^חזרה$/ }).click();
+  await other.getByRole('button', { name: 'הגדרות' }).click();
+  await other.getByRole('button', { name: 'התחברות', exact: true }).click();
   await loginInSheet(other);
+  await other.getByRole('button', { name: /^חזרה$/ }).click();
+  await other.getByRole('button', { name: 'השחקנים' }).click();
   await other.waitForSelector('.roster li');
   const imported = await other.locator('.roster li').count();
   assert(imported === 23, `restored ${imported} players from the file`);
@@ -323,7 +345,7 @@ const backupFile = await download.path();
   pg.on('pageerror', (e) => errors.push(e.message));
   await pg.goto(base);
   await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   assert((await pg.locator('.team.waiting .member').count()) === 4, 'a short team of 4 waits');
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
@@ -382,7 +404,7 @@ const backupFile = await download.path();
   pg.on('pageerror', (e) => errors.push(e.message));
   await pg.goto(base);
   await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   assert(JSON.stringify(await pg.locator('.team h2').allInnerTexts()) === '["קבוצה 1","קבוצה 2","קבוצה 3"]', `numbered teams: ${await pg.locator('.team h2').allInnerTexts()}`);
   const colours = await pg.locator('.team').evaluateAll((ts) => ts.map((t) => getComputedStyle(t).getPropertyValue('--team')));
@@ -430,7 +452,7 @@ const backupFile = await download.path();
   const sizes = () => pg.locator('.team').evaluateAll((cs) => cs.map((c) => c.querySelectorAll('.member').length));
   await pg.goto(base);
   await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
   await pg.getByRole('button', { name: 'התחלה' }).click();
@@ -530,7 +552,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'ניקוי' }).click();
   for (let i = 0; i < 6; i++) await pg.locator('.attend label').nth(i).click();
   await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '4' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   assert(JSON.stringify(await sizes()) === '[3,3]', `3×3 at 4-a-side: ${await sizes()}`);
   await arrive(/הגיע מאוחר/, /^נכנס$/, 'נכנס לקבוצה 2');
@@ -574,7 +596,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'ניקוי' }).click();
   for (let i = 0; i < 10; i++) await pg.locator('.attend label').nth(i).click();
   await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '5' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
   await pg.getByRole('button', { name: 'התחלה' }).click();
@@ -618,7 +640,7 @@ const backupFile = await download.path();
   await pg.getByRole('button', { name: 'ניקוי' }).click();
   for (let i = 0; i < 6; i++) await pg.locator('.attend label').nth(i).click();
   await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '3' }).click();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   const first = await wait(/הגיע מאוחר/);
   assert(!(await pg.getByRole('button', { name: 'להוסיף לקבוצה…' }).count()), 'bench add: not offered until a sub is tapped');
@@ -770,7 +792,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
 assert((await rosterCount()) === before - 1, 'cancel from the edit sheet keeps the player');
 // With teams made, the confirmation says the teams go too.
 await mob.getByRole('button', { name: /^חזרה$/ }).tap();
-await mob.getByRole('button', { name: 'עושים כוחות' }).tap();
+await mob.getByRole('button', { name: 'עושים כוחות' }).tap(); await teamsLogin(mob);
 await mob.waitForSelector('.team');
 await mob.goto(base + '#players');
 await mob.getByRole('button', { name: /^בני/ }).tap();
@@ -869,7 +891,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const stored = () => tp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)));
   await tp.goto(base);
   await tp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).tap();
-  await tp.getByRole('button', { name: 'עושים כוחות' }).tap();
+  await tp.getByRole('button', { name: 'עושים כוחות' }).tap(); await teamsLogin(tp);
   await tp.getByRole('button', { name: /התחלת משחק/ }).tap();
   await tp.getByRole('button', { name: /^התחלה$/ }).tap();
   assert(await tp.getByRole('button', { name: /עצירה/ }).isVisible(), 'first tap on התחלה starts the clock even if sound fails');
@@ -955,7 +977,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await nextUse(ip, { snoozeUntil: Date.now() - 1 });
   assert(await card(ip).isVisible(), 'install: back after the week');
   // Never while a match clock runs (back on the main screen during the match).
-  await ip.getByRole('button', { name: 'עושים כוחות' }).tap();
+  await ip.getByRole('button', { name: 'עושים כוחות' }).tap(); await teamsLogin(ip);
   await ip.getByRole('button', { name: /התחלת משחק/ }).tap();
   await ip.getByRole('button', { name: /^התחלה$/ }).tap();
   await ip.goto(base + '#home');
@@ -1061,7 +1083,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await hp.getByRole('button', { name: /^חזרה$/ }).click();
   assert(hp.url().endsWith('#settings'), 'help: back goes to Settings when opened from there');
   await hp.getByRole('button', { name: /^חזרה$/ }).click();
-  await hp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await hp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(hp);
   await hp.waitForSelector('.team');
   await hp.getByRole('button', { name: 'מה זה מדד האיזון?' }).click();
   assert(await hp.locator('#help-score[open]').isVisible(), 'help: score "?" opens the score question');
@@ -1090,7 +1112,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await qp.goto(base + '#home');
   await qp.getByRole('button', { name: /^כולם$/ }).tap();
   await qp.locator('.attend label', { hasText: 'יחיד' }).tap();
-  await qp.getByRole('button', { name: 'עושים כוחות' }).tap();
+  await qp.getByRole('button', { name: 'עושים כוחות' }).tap(); await teamsLogin(qp);
   await qp.waitForSelector('.team');
   await qp.getByRole('button', { name: /התחלת משחק/ }).tap();
   await qp.getByRole('button', { name: '+ גול' }).first().tap();
@@ -1127,7 +1149,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const first = ev.locator('ul.attend li').first();
   const who = (await first.locator('.name').innerText()).trim();
   if (await first.locator('input').isChecked()) await first.locator('label').click(); // he isn't here yet
-  await ev.getByRole('button', { name: 'עושים כוחות' }).click();
+  await ev.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(ev);
   await ev.waitForSelector('.team');
   await ev.getByRole('button', { name: /התחלת משחק/ }).click();
   await endMatch(ev);
@@ -1164,7 +1186,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const g = (await stored()).players.find((p) => p.name === 'Zed');
   assert(g?.occasional === true && g.attrs.overall === 7, `guest: stored as a guest at level 7 (${JSON.stringify(g)})`);
   assert(await gp.locator('ul.attend li', { hasText: 'Zed' }).locator('input').isChecked(), 'guest: checked in for tonight');
-  await gp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await gp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(gp);
   await gp.waitForSelector('.team');
   const r = (await stored()).result;
   assert([...r.playerIds, ...r.subIds].includes(g.id), 'guest: in tonight’s teams');
@@ -1250,7 +1272,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const stored = () => lp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)));
   await lp.goto(base);
   await lp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  await lp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await lp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(lp);
   await lp.waitForSelector('.team');
   await lp.getByRole('button', { name: /עזב באמצע/ }).click();
   const sheet = lp.getByRole('dialog');
@@ -1296,7 +1318,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const suggestion = () => sp.locator('.notice', { hasText: 'לעשות שאפל?' });
   await sp.goto(base);
   await sp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
-  await sp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await sp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(sp);
   await sp.waitForSelector('.team');
   await sp.getByRole('button', { name: /התחלת משחק/ }).click();
   assert(!(await sp.getByRole('button', { name: 'שאפל' }).count()), 'shuffle: offered before any match');
@@ -1363,9 +1385,9 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await sp.context().close();
 }
 
-// 18. Logged out (v13): the sample squad is free, 4 own players are free; the 5th asks to log in and
-// is added after it, and the group goes to the cloud; "+ קבוצה חדשה" asks too and goes on to the
-// new group; a late "מישהו חדש" past the limit asks and goes on; an old phone keeps its 6 players.
+// 18. Logged out (v13, v40): adding players never asks; the sample squad makes teams freely; with own
+// players "עושים כוחות" asks to log in and goes on, and the group goes to the cloud; "+ קבוצה חדשה"
+// asks too and goes on to the new group; an old phone keeps its 6 players and a late arrival.
 {
   const gctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const gs = cloudServer();
@@ -1377,19 +1399,25 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await gp.goto(base);
   await gp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await gp.goto(base + '#players');
-  for (const n of ['אחד', 'שתיים', 'שלוש', 'ארבע']) {
+  await gp.goto(base + '#home');
+  await gp.getByRole('button', { name: /^כולם$/ }).click();
+  await gp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await gp.waitForSelector('.team', { timeout: 5000 }).catch(() => errors.push('gate: sample players make teams'));
+  assert(!(await login().count()) && gs.logins === 0, 'gate: the sample squad makes teams without a login');
+  await gp.goto(base + '#players');
+  for (const n of ['אחד', 'שתיים', 'שלוש', 'ארבע', 'חמש', 'שש']) {
     await gp.getByPlaceholder('איך קוראים לו?').fill(n);
     await gp.getByRole('button', { name: /^הוספה$/ }).click();
   }
-  assert(!(await login().count()) && (await roster()).length === 18, 'gate: 14 sample + 4 own need no login');
-  await gp.getByPlaceholder('איך קוראים לו?').fill('חמש');
-  await gp.getByRole('button', { name: /^הוספה$/ }).click();
-  assert(await login().getByText('כדי להוסיף עוד שחקנים צריך להתחבר. זה חינם ולוקח רגע.').isVisible(), 'gate: the 5th own player asks to log in');
-  assert((await roster()).length === 18 && gs.logins === 0, 'gate: not added before logging in');
+  assert(!(await login().count()) && (await roster()).length === 20, 'gate: 14 sample + 6 own need no login');
+  await gp.goto(base + '#home');
+  await gp.getByRole('button', { name: /^עושים כוחות$/ }).click();
+  assert(await login().getByText('כדי לעשות כוחות צריך להתחבר. זה חינם ולוקח רגע.').isVisible(), 'gate: own players → עושים כוחות asks to log in');
+  const resultAt = () => gp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).result?.createdAt ?? null);
+  const before18 = await resultAt();
   await loginInSheet(gp);
-  await gp.waitForFunction(() => document.body?.textContent.includes('חמש נוסף'), null, { timeout: 5000 }).catch(() => {});
-  assert((await roster()).some((p) => p.name === 'חמש'), 'gate: the 5th is added after logging in');
-  assert((await gp.getByPlaceholder('איך קוראים לו?').inputValue()) === '', 'gate: the add form is cleared after it');
+  await gp.waitForURL(/#teams/, { timeout: 5000 }).catch(() => errors.push('gate: on to the teams after logging in'));
+  assert((await resultAt()) !== before18, 'gate: new teams made after logging in');
   await gp.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced, null, { timeout: 5000 }).catch(() => {});
   assert(gs.calls.filter((c) => c.rpc === 'create_group').length === 1, 'gate: the local group is uploaded after the login');
   await gctx.close();
@@ -1413,7 +1441,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(JSON.stringify(made) === '["בבסיס"]', `gate: only the new group goes up (the empty default stays local): ${made}`);
   await nctx.close();
 
-  // Late arrival "מישהו חדש" past the limit; an old phone with 6 own players keeps them.
+  // An old phone with 6 own players keeps them; the teams after a login; a late "מישהו חדש" needs no more.
   const lctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const ls = cloudServer();
   await cloudRoutes(lctx, ls);
@@ -1427,15 +1455,14 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   });
   await lp.reload();
   await lp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await loginInSheet(lp);
   await lp.waitForSelector('.team');
   const kept = await lp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.length);
   assert(kept === 6, `gate: an old phone keeps its ${kept} players`);
   await lp.getByRole('button', { name: /הגיע מאוחר/ }).click();
   await lp.getByPlaceholder('שם').fill('אורח');
   await lp.getByRole('button', { name: 'הוספה' }).click();
-  assert(await lp.getByRole('dialog', { name: 'התחברות' }).getByText('כדי להוסיף עוד שחקנים').isVisible(), 'gate: a new late arrival past the limit asks to log in');
-  await loginInSheet(lp);
-  assert(await lp.getByRole('dialog', { name: 'מי הגיע?' }).locator('.member.sel', { hasText: 'אורח' }).isVisible(), 'gate: after logging in, he is picked');
+  assert(await lp.getByRole('dialog', { name: 'מי הגיע?' }).locator('.member.sel', { hasText: 'אורח' }).isVisible(), 'gate: the late arrival is picked');
   await lp.getByRole('button', { name: 'נכנס', exact: true }).click();
   assert((await lp.locator('.bench .member', { hasText: 'אורח' }).count()) === 1, 'gate: 3×3 full at 3-a-side, the late arrival waits on the side');
   await lctx.close();
@@ -1503,7 +1530,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(lives.length === 0, `org: nothing to publish before teams (${lives.length})`);
 
   await pg.goto(base + '#home');
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   await pg.waitForTimeout(1600);
   assert(lives.length === 1 && lives[0]?.v === 1 && lives[0].teams.length >= 2 && lives[0].match === null, `org: teams published once (${lives.length})`);
@@ -1548,7 +1575,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   srv.roster = (await groupState(pg)).app.players;
   await signInOrganizer(pg);
   await pg.reload();
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   await pg.waitForTimeout(1600);
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
@@ -1595,7 +1622,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   srv.runner = null;
   const phone1 = ended;
   await pg.goto(base + '#home');
-  await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
   await pg.waitForTimeout(1600);
@@ -2021,8 +2048,8 @@ if (SB_URL) {
 }
 
 // 19. WhatsApp import (v14), logged out on a mocked Supabase: the iPhone .zip export → the names
-// checklist (most messages first, one already in the roster greyed, numbers unchecked) → past the
-// 4 free players the login sheet → the quick rating (rate two, skip one, finish). Then the Android
+// checklist (most messages first, one already in the roster greyed, numbers unchecked) → no login
+// (v40) → the quick rating (rate two, skip one, finish). Then the Android
 // share target: a chat POSTed to ./share-target through the service worker opens the checklist.
 // The phone's contacts (stubbed picker). No phone number is stored anywhere.
 {
@@ -2054,10 +2081,8 @@ if (SB_URL) {
   assert(chips[4][2] === true && chips[8][1] === 'false' && chips[0][1] === 'true', `wa: greyed / unchecked ${JSON.stringify(chips)}`);
   for (const n of ['נועם', 'ליאור', 'עומר']) await sheet.getByRole('button', { name: n, exact: true }).click();
   await sheet.getByRole('button', { name: 'הוספת 4 שחקנים' }).click();
-  assert(await wp.getByRole('dialog', { name: 'התחברות' }).getByText('כדי להוסיף עוד שחקנים צריך להתחבר').isVisible(), 'wa: 1 + 4 asks to log in');
-  assert((await roster()).length === 1, 'wa: nothing added before the login');
-  await loginInSheet(wp);
-  await rating.waitFor({ timeout: 5000 }).catch(() => errors.push('wa: no quick rating after the login'));
+  assert(!(await wp.getByRole('dialog', { name: 'התחברות' }).count()), 'wa: 1 + 4 needs no login (v40)');
+  await rating.waitFor({ timeout: 5000 }).catch(() => errors.push('wa: no quick rating'));
   assert((await rating.locator('.rate-progress').textContent()) === '1/4' && (await rating.locator('.rate-name').textContent()) === 'אלי', 'wa: rating starts at 1/4 אלי');
   await rating.getByRole('button', { name: 'התקפה', exact: true }).click();
   await pickLevel(rating, 8);
@@ -2149,8 +2174,9 @@ if (SB_URL) {
 }
 
 // 20b. v39: the fast start. A fresh phone → "בוא נתחיל" → paste 10 names (a numbered WhatsApp list and a
-// phone number) → past the free 4 the login → "בוא נדרג אותם" one tap each (rate three, skip one,
-// "סיום") → home with all 10 ticked, no tour offer on top → "עושים כוחות".
+// phone number) → no login (v40) → "בוא נדרג אותם" one tap each (rate three, skip one, "סיום") → home
+// with all 10 ticked, no tour offer on top → "עושים כוחות" asks to log in → logged in on the page
+// (the email code) the teams are made right away.
 {
   const sc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, nudges: true });
   const scloud = cloudServer();
@@ -2164,7 +2190,7 @@ if (SB_URL) {
   const names = ['אלי', 'דני', 'יוסי כהן', 'Ben', 'נועם', 'ליאור', 'עומר', 'רז', 'שחר', 'תומר'];
   await paste.getByLabel('השמות').fill(names.map((n, i) => `${i + 1}. ${n}`).join('\n') + '\n050-1234567\n');
   await paste.getByRole('button', { name: 'הוספה (10)' }).click();
-  await loginInSheet(sp);
+  assert(!(await sp.getByRole('dialog', { name: 'התחברות' }).count()), 'start: pasting 10 needs no login');
   const rate = sp.getByRole('dialog', { name: 'בוא נדרג אותם' });
   await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('start: no rating after adding'));
   assert((await rate.locator('.rate-progress').textContent()) === '1/10' && (await rate.locator('.rate-name').textContent()) === 'אלי', 'start: rating starts at 1/10 אלי');
@@ -2195,38 +2221,40 @@ if (SB_URL) {
   await sp.waitForTimeout(300);
   assert(!(await sp.locator('.coach').count()), 'start: no tour on top of the fresh start');
   await sp.getByRole('button', { name: 'עושים כוחות' }).click();
-  await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams'));
+  assert(await sp.getByRole('dialog', { name: 'התחברות' }).getByText('כדי לעשות כוחות צריך להתחבר').isVisible(), 'start: עושים כוחות asks to log in');
+  await loginInSheet(sp);
+  await sp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('start: no teams after logging in'));
   assert((await sp.locator('.team').count()) >= 2, 'start: teams made');
   await sc.close();
 }
 
-// 20b1. v39: the names survive a login that reloads the page (Google redirect, the email link in a new
-// tab). Paste 6 names → the login sheet; closing it keeps the text and adds nothing; again → "logged in"
-// in another load (a stored session, as after the redirect) → the 6 are added once, "בוא נדרג אותם"
-// opens, and when done all 6 are ticked; the group goes to the cloud with them.
+// 20b1. v40: a login that reloads the page (the Google redirect) loses nothing. A fresh phone → "בוא
+// נתחיל" → paste 6 → rate → home, all 6 ticked → "עושים כוחות" → the login sheet; "logged in" in a new
+// page load (a stored session) → home again, no welcome, all 6 ticked with their levels → "עושים
+// כוחות" makes the teams; the group goes to the cloud with them.
 {
-  const kc = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const kc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true });
   const kcloud = cloudServer();
   await cloudRoutes(kc, kcloud);
   const kp = await kc.newPage();
   kp.on('pageerror', (e) => errors.push(`keep names: ${e.message}`));
   await kp.goto(base);
-  await kp.getByRole('button', { name: 'הוספת שחקנים' }).click();
+  await kp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'בוא נתחיל' }).click();
   const paste = kp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
   const names = ['אלי', 'דני', 'יוסי', 'נועם', 'ליאור', 'עומר'];
   await paste.getByLabel('השמות').fill(names.join('\n'));
   await paste.getByRole('button', { name: 'הוספה (6)' }).click();
   const login = kp.getByRole('dialog', { name: 'התחברות' });
-  await login.waitFor({ timeout: 5000 }).catch(() => errors.push('keep names: no login sheet past 4'));
-  const pending = () => kp.evaluate(() => JSON.parse(localStorage.getItem('kochot:pendingAdd')));
-  assert((await pending())?.players?.length === 6, 'keep names: the 6 are kept on the phone before the login');
-  await login.getByRole('button', { name: 'סגירה' }).click();
-  assert(!(await pending()), 'keep names: closing the login drops the pending add');
-  await paste.getByRole('button', { name: 'סגירה' }).click();
-  await kp.getByRole('button', { name: 'הוספת שחקנים' }).click();
-  assert((await paste.getByLabel('השמות').inputValue()) === names.join('\n'), 'keep names: the typed names are still in the box');
-  await paste.getByRole('button', { name: 'הוספה (6)' }).click();
-  await login.waitFor({ timeout: 5000 });
+  const rate = kp.getByRole('dialog', { name: 'בוא נדרג אותם' });
+  await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('keep names: no rating after pasting 6'));
+  assert(!(await login.count()), 'keep names: pasting 6 needs no login');
+  await pickLevel(rate, 7);
+  await rate.getByRole('button', { name: 'הבא' }).click();
+  await rate.getByRole('button', { name: 'סיום' }).click();
+  assert((await kp.locator('ul.attend input:checked').count()) === 6, 'keep names: all 6 ticked for tonight');
+  await kp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await login.waitFor({ timeout: 5000 }).catch(() => errors.push('keep names: no login sheet on עושים כוחות'));
+  assert(!(await kp.locator('.team').count()), 'keep names: no teams before the login');
   // The login finishes in a new page load (as after the Google redirect): a stored session, then reload.
   await kp.evaluate(() => {
     const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -2237,21 +2265,16 @@ if (SB_URL) {
     localStorage.setItem('sb-cieyeoyuwddobrxjcffw-auth-token', JSON.stringify({ access_token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }));
   });
   await kp.reload();
-  const rate = kp.getByRole('dialog', { name: 'בוא נדרג אותם' });
-  await rate.waitFor({ timeout: 10000 }).catch(() => errors.push('keep names: no rating after the login reload'));
-  assert((await rate.locator('.rate-progress').textContent()) === '1/6', 'keep names: rating 1/6');
-  await pickLevel(rate, 7);
-  await rate.getByRole('button', { name: 'הבא' }).click();
-  await rate.getByRole('button', { name: 'סיום' }).click();
+  await kp.waitForTimeout(800);
+  assert(!(await kp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).count()), 'keep names: no welcome after the login reload');
+  assert(!(await login.count()), 'keep names: no login sheet after the reload');
   const roster = await kp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players);
   assert(roster.length === 6 && names.every((n) => roster.some((p) => p.name === n)), `keep names: roster after login ${roster.map((p) => p.name)}`);
   assert(roster.find((p) => p.name === 'אלי')?.attrs.overall === 7, 'keep names: the rating sticks');
-  assert((await kp.locator('ul.attend input:checked').count()) === 6, 'keep names: all 6 ticked for tonight');
-  assert(!(await pending()), 'keep names: the pending add is cleared');
-  await kp.reload();
-  await kp.waitForTimeout(800);
-  const again = await kp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.length);
-  assert(again === 6 && !(await kp.getByRole('dialog', { name: 'בוא נדרג אותם' }).count()), `keep names: nothing added twice (${again})`);
+  assert((await kp.locator('ul.attend input:checked').count()) === 6, 'keep names: all 6 still ticked after the reload');
+  await kp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await kp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('keep names: no teams after the login'));
+  assert(!(await login.count()), 'keep names: logged in, עושים כוחות just makes the teams');
   await kp.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups.some((g) => g.synced), null, { timeout: 8000 }).catch(() => errors.push('keep names: the group is not uploaded after login'));
   assert([...kcloud.groups.values()].some((g) => g.data?.players?.length === 6), 'keep names: the cloud group has the 6');
   await kc.close();
@@ -2439,7 +2462,7 @@ if (SB_URL) {
   if (!(await kp.getByRole('button', { name: 'עושים כוחות' }).isEnabled())) await kp.getByRole('button', { name: /^כולם$/ }).click();
   const st = await stored();
   if (!st.presentIds.includes(out.id)) await kp.locator('ul.attend label', { hasText: out.name }).first().click();
-  await kp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await kp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(kp);
   await kp.waitForSelector('.team');
   const sheet = kp.getByRole('dialog', { name: 'סדר שוערים' });
   await sheet.waitFor({ timeout: 3000 }).catch(() => errors.push('gk order: not shown the first time'));
@@ -2488,7 +2511,7 @@ if (SB_URL) {
   await gp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await gp.goto(base + '#home');
   if (!(await gp.getByRole('button', { name: 'עושים כוחות' }).isEnabled())) await gp.getByRole('button', { name: /^כולם$/ }).click();
-  await gp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await gp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(gp);
   await gp.waitForSelector('.team');
   await gp.getByRole('button', { name: /התחלת משחק/ }).click();
   const keepers = () => gp.locator('.side .keeper').allInnerTexts();
@@ -2696,7 +2719,7 @@ if (SB_URL) {
   for (const n of ['כפיר', 'ליאור', 'מתן']) await np.locator('.attend label', { hasText: n }).click();
   await np.getByRole('radio', { name: '5' }).click();
   assert((await np.locator('.plan').textContent()).includes('5 נגד 5'), `player evening: plan ${await np.locator('.plan').textContent()}`);
-  await np.getByRole('button', { name: 'עושים כוחות' }).click();
+  await np.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(np);
   await np.locator('.team-grid .team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('player evening: no teams'));
   assert(db.splits.length === 1 && db.splits[0].status === 200, `player evening: split ${JSON.stringify(db.splits.map((x) => x.status))}`);
   assert(db.splits[0].req.present.length === 10 && db.splits[0].req.teamSize === 5, `player evening: request ${JSON.stringify(db.splits[0].req)}`);
@@ -2806,7 +2829,7 @@ if (SB_URL) {
   for (let i = 0; i < 3; i++) await minutes.getByRole('button', { name: 'יותר' }).click();
   await sheet.getByRole('radiogroup', { name: 'תוספת זמן בתיקו' }).getByRole('radio', { name: '3' }).click();
   await sheet.getByRole('button', { name: 'אישור' }).click();
-  await sp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await sp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(sp);
   await sp.locator('.team-grid .team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('runner settings: no teams'));
   const req = db.splits[0]?.req;
   assert(req?.teamSize === 4 && req.rules?.matchMinutes === 10 && req.rules?.drawExtraMinutes === 3 && Object.keys(req.rules).length === 2, `runner settings: request ${JSON.stringify(req)}`);
@@ -2851,7 +2874,7 @@ if (SB_URL) {
   await hp.getByRole('button', { name: 'כולם' }).click();
   for (const n of ['כפיר', 'ליאור', 'מתן']) await hp.locator('.attend label', { hasText: n }).click();
   await hp.getByRole('radio', { name: '5' }).click();
-  await hp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await hp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(hp);
   await hp.getByRole('button', { name: 'התחלת משחק' }).click();
   await hp.locator('.clock-ctrl').waitFor({ timeout: 5000 }).catch(() => errors.push('runner shuffle: no match controls'));
   for (let i = 0; i < 2; i++) {
@@ -2907,7 +2930,7 @@ if (SB_URL) {
   await wp.getByRole('button', { name: 'כולם' }).click();
   for (const n of ['כפיר', 'ליאור', 'מתן']) await wp.locator('.attend label', { hasText: n }).click();
   await wp.getByRole('radio', { name: '5' }).click();
-  await wp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await wp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(wp);
   await wp.locator('.team-grid .team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('player swap: no teams'));
   await waitFor(() => db.evals.length === 1, 'no evaluate for the first teams');
   const split = db.splits[0].body;
@@ -3005,7 +3028,7 @@ if (SB_URL) {
   await rp.getByRole('button', { name: 'כולם' }).click();
   for (const n of ['טל', 'יוסי', 'כפיר', 'ליאור', 'מתן']) await rp.locator('.attend label', { hasText: n }).click();
   await rp.getByRole('radio', { name: '4' }).click();
-  await rp.getByRole('button', { name: 'עושים כוחות' }).click();
+  await rp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(rp);
   await rp.locator('.team-grid .team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('review: no teams'));
   await rp.getByRole('button', { name: 'התחלת משחק' }).click();
   await rp.locator('.clock-ctrl').waitFor({ timeout: 5000 }).catch(() => errors.push('review: no match controls'));
@@ -3100,7 +3123,7 @@ if (SB_URL) {
   const minutes = up.getByRole('dialog').getByRole('group', { name: 'אורך משחק בדקות' });
   for (let i = 0; i < 3; i++) await minutes.getByRole('button', { name: 'יותר' }).click();
   await up.getByRole('dialog').getByRole('button', { name: 'אישור' }).click();
-  await up.getByRole('button', { name: 'עושים כוחות' }).click();
+  await up.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(up);
   await up.locator('.team-grid .team').first().waitFor({ timeout: 5000 });
   await up.getByRole('button', { name: 'הגרלה מחדש' }).click();
   for (let i = 0; i < 50 && db.splits.length < 2; i++) await up.waitForTimeout(100);

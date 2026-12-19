@@ -168,8 +168,7 @@ function OrganizerNew({ onAdd, added }: { onAdd: (p: Player) => void; added: Pla
         gate([...added, p], () => {
           onAdd(p);
           setName('');
-          // A pick in this sheet, not yet a player: nothing to finish after a reload.
-        }, false);
+        });
       }}
     >
       <label className="label" htmlFor="late-name">

@@ -1,6 +1,5 @@
 import { loadJSON, saveJSON } from '../state/storage';
 import { PENDING_JOIN } from '../sync/SyncProvider';
-import { PENDING_ADD } from '../sync/pendingAdd';
 import { useEffect } from 'react';
 import { BallMark } from './art';
 
@@ -10,8 +9,7 @@ const SEEN_KEY = 'kochot:welcomed';
 /** First visit only: an empty roster, never seen, and not arriving through an invite. */
 export function shouldWelcome(players: number, hash = location.hash): boolean {
   if (players > 0 || loadJSON<boolean>(SEEN_KEY)) return false;
-  // …nor coming back from a login with names waiting to be added (ResumeAdd).
-  if (hash.startsWith('#join') || loadJSON<string>(PENDING_JOIN) || loadJSON(PENDING_ADD)) return false;
+  if (hash.startsWith('#join') || loadJSON<string>(PENDING_JOIN)) return false;
   return true;
 }
 

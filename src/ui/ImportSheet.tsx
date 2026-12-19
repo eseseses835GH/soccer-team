@@ -26,8 +26,7 @@ const contacts = () => (typeof navigator !== 'undefined' ? (navigator as Navigat
 
 export const added = (n: number) => (n === 1 ? 'נוסף שחקן אחד' : `נוספו ${n} שחקנים`);
 
-/** `tonight`: opened from the fast start, which ticks everyone added (also after a login that reloads, ResumeAdd). */
-export function ImportSheet({ onClose, shared = false, tonight = false }: { onClose: () => void; shared?: boolean; tonight?: boolean }) {
+export function ImportSheet({ onClose, shared = false }: { onClose: () => void; shared?: boolean }) {
   const { state, dispatch } = useStore();
   const { notify } = useUi();
   const groups = useGroups();
@@ -49,15 +48,11 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
   };
 
   const commit = (players: Player[]) =>
-    gate(
-      players,
-      () => {
-        for (const p of players) dispatch({ type: 'addPlayer', player: p });
-        notify(added(players.length));
-        onClose();
-      },
-      { tonight },
-    );
+    gate(players, () => {
+      for (const p of players) dispatch({ type: 'addPlayer', player: p });
+      notify(added(players.length));
+      onClose();
+    });
 
   const commitPicked = () => {
     if (!picked) return;
@@ -72,9 +67,7 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
       }
     }
     const players: Player[] = names.map((name) => ({ id: newId(), name, attrs: applyCards(5, []), canGK: false, cards: [] }));
-    // Logged out past the free limit: log in first, then all of them (v13).
     gate(players, () => {
-      // After a login the roster may have changed meanwhile.
       const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
       const fresh = players.filter((p) => !taken.has(nameKey(p.name)));
       for (const p of fresh) dispatch({ type: 'addPlayer', player: p });
@@ -82,7 +75,7 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
       setPicked(null);
       if (fresh.length) setRound(startRound(fresh.map((p) => p.id)));
       else onClose();
-    }, { rate: players.map((p) => p.id), tonight });
+    });
   };
 
   const onBlob = async (file: Blob, name = '') => {
@@ -92,14 +85,13 @@ export function ImportSheet({ onClose, shared = false, tonight = false }: { onCl
         if (!b) return notify('הקובץ לא נראה כמו גיבוי של כוחות');
         const fresh = restoreBackup(state.players, state.constraints, b).players.filter((p) => !state.players.some((x) => x.id === p.id));
         gate(fresh, () => {
-          // After a login the roster may have changed meanwhile: merge into the latest one.
           const now = groups.latest().app;
           const r = restoreBackup(now.players, now.constraints, b);
           dispatch({ type: 'importPlayers', players: r.players, constraints: r.constraints });
           if (b.history?.length) dispatch({ type: 'mergeHistory', records: b.history });
           notify(r.added === 0 ? 'כל השחקנים מהקובץ כבר ברשימה' : added(r.added));
           onClose();
-        }, { backup: b, tonight });
+        });
         return;
       }
       const content = await readFileText(file);

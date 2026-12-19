@@ -1,32 +1,31 @@
-// "Login most of the time" (v13): what a logged-out phone may do, when a local group goes to the
+// "Login most of the time" (v13, v40): what a logged-out phone may do, when a local group goes to the
 // cloud by itself, and the server's caps in Hebrew. Pure (no React), so it is unit-tested.
 import type { GroupMeta } from '../state/groups';
 import type { Player } from '../state/model';
 
-/** Own (non-sample) players a logged-out phone may have. Change here only. */
-export const FREE_PLAYERS = 4;
 /** Players per group, as the server allows (`players_limit`). */
 export const MAX_PLAYERS = 200;
 
 export const isSample = (id: string) => id.startsWith('sample-');
 export const ownCount = (players: Pick<Player, 'id'>[]) => players.filter((p) => !isSample(p.id)).length;
 
-export type LoginGate = 'players' | 'group';
+export type LoginGate = 'teams' | 'group';
 export type GateResult = 'ok' | LoginGate | 'full';
 
-/**
- * Adding `added` to `players`: fine, needs a login (logged out and own players would pass
- * FREE_PLAYERS), or the group is full. Sample players never count; a phone that already had more
- * than FREE_PLAYERS keeps them and only can't add more.
- */
-export function gatePlayers(loggedOut: boolean, players: Pick<Player, 'id'>[], added: Pick<Player, 'id'>[]): GateResult {
+/** Adding `added` to `players`: fine, or the group is full. Never needs a login (v40). */
+export function gatePlayers(players: Pick<Player, 'id'>[], added: Pick<Player, 'id'>[]): 'ok' | 'full' {
   const have = new Set(players.map((p) => p.id));
   const fresh = added.filter((p) => !have.has(p.id));
-  if (!fresh.length) return 'ok';
-  if (players.length + fresh.length > MAX_PLAYERS) return 'full';
-  const ownAdded = fresh.filter((p) => !isSample(p.id)).length;
-  if (loggedOut && ownAdded > 0 && ownCount(players) + ownAdded > FREE_PLAYERS) return 'players';
-  return 'ok';
+  return fresh.length && players.length + fresh.length > MAX_PLAYERS ? 'full' : 'ok';
+}
+
+/**
+ * Making teams (v40): a logged-out organizer pastes and rates freely, and logs in on "עושים כוחות".
+ * Only when a login is available and the group has own players (sample players and the tour's demo
+ * group never ask). The caller doesn't ask mid-evening or in a player's group.
+ */
+export function gateTeams(loggedOut: boolean, players: Pick<Player, 'id'>[], demo = false): GateResult {
+  return loggedOut && !demo && ownCount(players) > 0 ? 'teams' : 'ok';
 }
 
 /** Logged out: one group only ("+ קבוצה חדשה" asks to log in). */

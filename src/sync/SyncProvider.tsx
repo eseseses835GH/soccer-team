@@ -13,7 +13,6 @@ import { applyDoc, docFromState, mergeDocs, sanitizeDoc } from './doc';
 import { EMPTY_META, hasLocalChanges, loadMeta, saveMeta, syncGroup } from './engine';
 import { finishArrival, hasArrival } from './authUrl';
 import { afterLoginQueue, limitText, shouldAutoUpload } from './gate';
-import { dropPendingAdd } from './pendingAdd';
 import { JOIN_HASH, inviteUrl } from './organizers';
 import { OrganizerSync } from './OrganizerSync';
 import { adoptionPlan, selfClaimTargets } from './myGroups';
@@ -35,7 +34,7 @@ export const STATUS_TEXT: Record<SyncStatus, string> = {
 };
 
 /** players / group: a logged-out phone hit the free limits (sync/gate.ts). */
-export type LoginReason = 'join' | 'upload' | 'account' | 'players' | 'group' | 'invite';
+export type LoginReason = 'join' | 'upload' | 'account' | 'teams' | 'group' | 'invite';
 
 interface SyncApi {
   configured: boolean;
@@ -49,7 +48,7 @@ interface SyncApi {
   loggedOut: boolean;
   status: SyncStatus;
   loginReason: LoginReason | null;
-  /** `then` runs once the login succeeds in this page (closing the sheet drops it, and a pending add, sync/pendingAdd.ts). */
+  /** `then` runs once the login succeeds in this page (closing the sheet drops it). */
   openLogin(reason?: LoginReason, then?: () => void): void;
   closeLogin(): void;
   client(): Promise<SupabaseClient>;
@@ -520,8 +519,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       },
       closeLogin() {
         thenQueue.clear();
-        // Closed without logging in: the players aren't added later by surprise (the paste sheet keeps its text).
-        dropPendingAdd(localKV);
         afterLogin.current = null;
         setLoginReason(null);
       },

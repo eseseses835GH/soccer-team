@@ -102,6 +102,7 @@ function session(me = CLOUD_ME) {
 
 /** Route every Supabase call of `pg`'s context to `s`. */
 export async function cloudRoutes(ctxOrPage, s) {
+  ctxOrPage.__cloud = true; // e2e's teamsLogin: already mocked, don't mock over it
   await ctxOrPage.routeWebSocket(/supabase\.co/, () => {}); // realtime: accepted, silent
   await ctxOrPage.route(/supabase\.co/, async (route) => {
     const req = route.request();
