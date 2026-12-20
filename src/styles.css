@@ -3204,8 +3204,34 @@ thead th {
 .quick-rate .pos-picker .card-chips {
   justify-content: center;
 }
-.quick-rate .row-links {
-  margin-block: 0;
+.rate-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.rate-arrow {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rate-arrow.fwd svg {
+  transform: scaleX(-1);
+}
+.rate-arrow:disabled {
+  visibility: hidden;
+}
+.rate-nav .rate-progress {
+  min-inline-size: 3ch;
+}
+.rate-done {
+  align-self: center;
 }
 
 /* ---------- bench add and leave cases (v15) ---------- */

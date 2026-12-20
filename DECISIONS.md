@@ -1160,3 +1160,7 @@ User: when rating players, let me go back in the list.
 - A small "חזרה" link beside "סיום" under the buttons (hidden on the first player). It steps back to the previous player still in the roster (`prevStep` in `quickRate.ts`; deleted ones are passed over).
 - Every step now opens with what's already saved for him (`stepStart`): his level (in a synced group my own vote), keeper, positions, cards (the fold opens if he has cards). So going back shows the earlier pick and "הבא" replaces it — clearing cards or positions works too. A skipped player can be rated on the way back. A fresh player opens exactly as before (5, nothing marked).
 - The round is still one list with a pointer, so back then forward never doubles or loses anyone.
+
+## Quick rating: arrows instead of "חזרה" / "דילוג" (v43)
+- The user didn't like the "חזרה" text link. Now ‹ 2/4 › sits right above "רוצה להוסיף עוד על השחקן?": the right arrow goes back, the left arrow skips forward without saving. "דילוג" as a button is gone (the forward arrow is it); "הבא" saves and moves on, a small "סיום" ends early.
+- Arrows are hidden (not removed) at the ends so the counter stays centred.

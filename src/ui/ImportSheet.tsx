@@ -285,9 +285,6 @@ function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onR
 
   return (
     <div className="rate quick-rate">
-      <p className="rate-progress" dir="ltr">
-        {round.at + 1}/{round.ids.length}
-      </p>
       <h3 className="rate-name">{p.name}</h3>
       <LevelPicker value={level} onChange={setLevel} label={`רמה של ${p.name}`} />
       <PositionPicker
@@ -299,6 +296,17 @@ function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onR
           setPositions(ps);
         }}
       />
+      <div className="rate-nav">
+        <button type="button" className="rate-arrow" aria-label="חזרה" disabled={back === round} onClick={() => onRound(back)}>
+          <Icon name="back" size={22} />
+        </button>
+        <span className="rate-progress" dir="ltr">
+          {round.at + 1}/{round.ids.length}
+        </span>
+        <button type="button" className="rate-arrow fwd" aria-label="דילוג" disabled={last} onClick={next}>
+          <Icon name="back" size={22} />
+        </button>
+      </div>
       <details className="fold more" open={start.cards.length > 0}>
         <summary>רוצה להוסיף עוד על השחקן?</summary>
         <span className="label first">
@@ -309,22 +317,10 @@ function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onR
       <button type="button" className="btn btn-primary btn-block" onClick={rate}>
         {last ? 'סיום' : 'הבא'}
       </button>
-      <button type="button" className="btn btn-quiet btn-block" onClick={next}>
-        דילוג
-      </button>
-      {(back !== round || !last) && (
-        <div className="row-links">
-          {back !== round && (
-            <button type="button" className="text-btn" onClick={() => onRound(back)}>
-              חזרה
-            </button>
-          )}
-          {!last && (
-            <button type="button" className="text-btn" onClick={onClose}>
-              סיום
-            </button>
-          )}
-        </div>
+      {!last && (
+        <button type="button" className="text-btn rate-done" onClick={onClose}>
+          סיום
+        </button>
       )}
     </div>
   );
