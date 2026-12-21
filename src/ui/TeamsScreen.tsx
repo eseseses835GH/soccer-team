@@ -3,7 +3,7 @@ import { ATTR_KEYS, evaluate } from '../engine';
 import { ATTR_LABELS } from '../i18n';
 import { gkCount, keeperAt, shiftOf, startSession } from '../match/match';
 import { teamMembers } from '../state/history';
-import { engineOptions, noGKIds, teamLook, type AppState, type GameResult, type Player } from '../state/model';
+import { engineOptions, noGKIds, teamLook, withNoGK, type AppState, type GameResult, type Player } from '../state/model';
 import { isResultStale, useStore } from '../state/store';
 import { buildShareText, copyText, downloadBlob, shareFile, TEAMS_TITLE, type ShareTeam } from '../share';
 import { teamsImage, type ImageTeam } from '../shareImage';
@@ -71,8 +71,8 @@ export function TeamsScreen() {
   /** Re-rolling once matches were played reshuffles who is "קבוצה 1" in tonight's table: ask first. */
   const [confirmReroll, setConfirmReroll] = useState(false);
   const r = state.result;
-  /** "סדר שוערים" (rotating keepers): opens by itself the first time teams are seen on this phone. */
-  const [gkOpen, setGkOpen] = useGkOrderSheet(!!r && state.settings.gkMode === 'rotate');
+  /** "סדר שוערים" (rotating keepers): offered once per split in a note at the top; never opens by itself. */
+  const [gkOpen, setGkOpen] = useGkOrderSheet(!!r && state.settings.gkMode === 'rotate', String(r?.createdAt ?? ''));
   const data = useMemo(() => (r ? evaluateResult(state, r) : null), [state, r]);
   const shared = useMemo(() => (r ? shareData(state, r) : null), [state, r]);
   const sharedKey = JSON.stringify(shared);
@@ -289,6 +289,10 @@ export function TeamsScreen() {
           every={state.settings.gkSwitchGoals}
           noGK={noGK}
           onSwap={(team, a, b) => dispatch({ type: 'swapKeepers', team, a, b })}
+          onOut={(id, out) => {
+            const p = byId.get(id);
+            if (p) dispatch({ type: 'updatePlayer', player: withNoGK(p, out) });
+          }}
           onClose={() => setGkOpen(false)}
         />
       )}

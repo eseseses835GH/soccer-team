@@ -275,7 +275,6 @@ export function LeaveSheet({ onClose, mode }: { onClose: () => void; mode?: 'run
           className="btn btn-primary btn-block"
           onClick={() => {
             dispatch({ type: 'applyAssignment', assignment: sw.assignment, swaps: sw.swaps });
-            notify('בוצע');
             onClose();
           }}
         >

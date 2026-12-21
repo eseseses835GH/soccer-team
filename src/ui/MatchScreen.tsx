@@ -233,7 +233,6 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const toggleSound = () => {
     if (sound) stopSounds();
     dispatch({ type: 'setSettings', settings: { ...state.settings, goalSound: sound ? 'off' : 'on' } });
-    notify(sound ? 'הצלילים כבויים' : 'הצלילים פועלים');
   };
   const startStop = () => {
     if (running) return set(pauseClock(m, Date.now()));
@@ -265,7 +264,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     if (m.queue.length) {
       const inLook = teamLook(state.settings, m.queue[0]);
       notify(`${outLook.the} ${verb(outLook, 'יוצאים', 'יוצאת')} · ${verb(inLook, 'נכנסים', 'נכנסת')} ${inLook.the}`);
-    } else notify('המשחק נשמר');
+    }
   };
   const end = () => {
     if (whistled.current !== matchKey) {

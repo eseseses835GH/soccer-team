@@ -11,7 +11,7 @@ import { useRunner } from '../sync/RunnerProvider';
 import { LIMIT_TEXT, gatePlayers } from '../sync/gate';
 import { JOIN_HASH, STATUS_TEXT, useSync, type SyncStatus } from '../sync/SyncProvider';
 import { AccountSheet } from './AccountSheet';
-import { Sheet, Toast } from './components';
+import { Sheet, Toast, type NotifyOpts, type ToastMsg } from './components';
 import { EveningScreen, HistoryScreen } from './HistoryScreen';
 import { GroupsSheet } from './GroupsSheet';
 import { HelpScreen } from './HelpScreen';
@@ -89,7 +89,7 @@ function parseHash(): { route: Route | null; param: string } {
 
 interface Ui {
   go: (r: Route, param?: string) => void;
-  notify: (msg: string) => void;
+  notify: (msg: string, opts?: NotifyOpts) => void;
 }
 const UiCtx = createContext<Ui>({ go: () => {}, notify: () => {} });
 export const useUi = () => useContext(UiCtx);
@@ -146,7 +146,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
   const [route, setRoute] = useState<Route>(() => initialRoute(!!state.result, !!state.match));
   const [param, setParam] = useState(() => parseHash().param);
   const [lab, setLab] = useState(() => location.hash === CARD_LAB);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMsg | null>(null);
   const [incoming, setIncoming] = useState<Backup | null>(null);
   const timer = useRef<number>(undefined);
   useRecordUse(realPlayers > 0);
@@ -165,10 +165,10 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
 
   const startJoin = useRef(sync.startJoin);
   startJoin.current = sync.startJoin;
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
+  const notify = useCallback((msg: string, opts: NotifyOpts = {}) => {
+    setToast((t) => ({ text: msg, action: opts.action, n: (t?.n ?? 0) + 1, at: Date.now() }));
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), 2400);
+    timer.current = window.setTimeout(() => setToast(null), opts.ms ?? (opts.action ? 6000 : 2400));
   }, []);
 
   const { theme, accent } = state.settings;
@@ -226,13 +226,6 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
     if (lost) notify(lost.name ? `הניהול עבר ל${lost.name}` : 'הניהול עבר לטלפון אחר');
   }, [lost, notify]);
 
-  // Say hello when a login finishes.
-  const prevEmail = useRef(sync.email);
-  useEffect(() => {
-    if (prevEmail.current === false && sync.email) notify('התחברתם');
-    prevEmail.current = sync.email;
-  }, [sync.email, notify]);
-
   // Screens that need data fall back home. A player group is read-only: no organizer screens.
   const isPlayer = isPlayerGroup(groups.current);
   // Players added as "קבוע בקבוצה" by a player: a dot on the players button until an organizer decides.
@@ -252,6 +245,11 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
         : route === 'me' && (sync.email === false || !sync.configured)
           ? 'home'
           : route;
+
+  // A toast belongs to the screen it was said on: moving on clears it (one said just before the move stays).
+  useEffect(() => {
+    setToast((t) => (t && Date.now() - t.at > 600 ? null : t));
+  }, [safeRoute, param]);
 
   // The tour (v39): its screens open without history entries; at the end, back where he was.
   const show = useCallback((r: Route, p = '') => {
@@ -468,7 +466,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
       {paste && !tour && <StartSheet onClose={() => setPaste(false)} />}
       {/* Players that waited for a login that reloaded the page (v39). */}
       <UpdateGate />
-      <Toast message={toast} />
+      <Toast toast={toast} onAction={() => setToast(null)} />
       </CardViewer>
     </UiCtx.Provider>
   );

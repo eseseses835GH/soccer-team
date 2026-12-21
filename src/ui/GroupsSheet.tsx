@@ -31,7 +31,6 @@ export function GroupsSheet({ onClose }: { onClose: () => void }) {
   const pick = (id: string) => {
     if (id !== cur.id) {
       groups.switchTo(id);
-      notify(`עברתם ל״${groups.index.groups.find((g) => g.id === id)?.name}״`);
     }
     onClose();
   };
@@ -44,7 +43,6 @@ export function GroupsSheet({ onClose }: { onClose: () => void }) {
     if (!name.trim()) return;
     if (taken(name)) return notify('כבר יש קבוצה בשם הזה');
     sync.createGroup(name);
-    notify(`נוצרה הקבוצה ״${name.trim()}״`);
     onClose();
   };
 

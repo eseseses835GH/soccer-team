@@ -61,6 +61,17 @@ describe('keeper order editing', () => {
     const bare = reducer({ ...s, result: { ...s.result!, gkOrder: [] } }, { type: 'swapKeepers', team: 0, a: 'a', b: 'b' });
     expect(bare.result!.gkOrder).toEqual([['b', 'a'], []]);
   });
+  it('taken out of goal in the order (withNoGK): the rotation skips him; put back, he is in it again', () => {
+    const s: AppState = { ...INITIAL_STATE, settings: { ...DEFAULT_SETTINGS, gkMode: 'rotate' }, players: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => p(id)), result: result([['a', 'b', 'c'], ['d', 'e', 'f']]) };
+    const order = s.result!.gkOrder[0];
+    const out = reducer(s, { type: 'updatePlayer', player: withNoGK(s.players[1], true) });
+    const noGK = noGKIds(out.players);
+    expect(rotation(order, noGK)).toEqual(['a', 'c']);
+    expect(keeperAt(order, 1, 1, true, noGK)).toEqual({ now: 'c', next: 'a' });
+    expect(keeperAt(order, 0, 1, true, noGK).next).toBe('c');
+    const back = reducer(out, { type: 'updatePlayer', player: withNoGK(out.players[1], false) });
+    expect(rotation(order, noGKIds(back.players))).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('keeper order generation', () => {

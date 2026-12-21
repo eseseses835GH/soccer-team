@@ -70,7 +70,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
   /** v39: tap-to-swap on the teams before "התחלת משחק"; the score comes from the server. */
   const [sel, setSel] = useState<Sel>(null);
   const score = useServerScore(gid, teams?.result ?? null);
-  const [gkOpen, setGkOpen] = useGkOrderSheet(!!teams && withEvening(withRules(state.settings, teams.reply), tonight).gkMode === 'rotate');
+  const [gkOpen, setGkOpen] = useGkOrderSheet(!!teams && withEvening(withRules(state.settings, teams.reply), tonight).gkMode === 'rotate', `e${gid}-${teams?.shown.length ?? 0}`);
   const keep = (ids: string[], s: number) => saveJSON(pickKey(gid), { ids, size: s });
 
   const set = new Set(present);

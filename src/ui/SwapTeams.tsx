@@ -8,7 +8,6 @@ import { FIELD_POSITIONS } from '../state/positions';
 import { Avatar } from '../photos/Avatar';
 import { splitApi, type EvaluateReply } from '../sync/splitRemote';
 import { useSync } from '../sync/SyncProvider';
-import { useUi } from './App';
 import { CardBadges, ScoreMeter, Sheet } from './components';
 import { useGroups, useStore } from '../state/store';
 
@@ -58,7 +57,6 @@ export function SwapTeams({
   benchExtra?: ReactNode;
   animKey?: string;
 }) {
-  const { notify } = useUi();
   const byId = new Map(players.map((p) => [p.id, p]));
   const k = r.numTeams;
   const counts = new Array<number>(k).fill(0);
@@ -72,24 +70,21 @@ export function SwapTeams({
 
   const tapMember = (i: number) => {
     if (sel?.kind === 'sub') {
-      const a = nameOf(sel.id);
       onSwapSub(sel.id, i);
       setSel(null);
-      return notify(`${a} נכנס במקום ${nameOf(r.playerIds[i])}`);
+      return;
     }
     if (!sel) return setSel({ kind: 'team', i });
     if (sel.i === i) return setSel(null);
     if (r.assignment[sel.i] === r.assignment[i]) return setSel({ kind: 'team', i });
     onSwap(sel.i, i);
-    notify(`${nameOf(r.playerIds[sel.i])} ⇄ ${nameOf(r.playerIds[i])}`);
     setSel(null);
   };
   const tapSub = (id: string) => {
     if (sel?.kind === 'team') {
-      const out = nameOf(r.playerIds[sel.i]);
       onSwapSub(id, sel.i);
       setSel(null);
-      return notify(`${nameOf(id)} נכנס במקום ${out}`);
+      return;
     }
     setSel(sel?.kind === 'sub' && sel.id === id ? null : { kind: 'sub', id });
   };

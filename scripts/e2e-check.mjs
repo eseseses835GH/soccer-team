@@ -873,7 +873,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await dlg.getByRole('button', { name: 'מחיקת 3 שחקנים' }).click();
   assert((await rows.count()) === total - 3, 'three players deleted');
   assert((await pc.locator('.select-bar').count()) === 0, 'select mode ends after deleting');
-  assert(await pc.getByText('3 שחקנים נמחקו').isVisible(), 'toast after multi-delete');
+  assert(!(await pc.locator('.toast.show').count()), 'no toast after multi-delete (the list shows it)');
   // "בחירת הכול" then cancel leaves everyone.
   await pc.getByRole('button', { name: 'בחירה', exact: true }).click();
   await pc.getByRole('button', { name: 'בחירת הכול' }).click();
@@ -2496,8 +2496,10 @@ if (SB_URL) {
   await ic.close();
 }
 
-// 20b. Keeper order (rotating keepers): the team cards are plain lists; "סדר שוערים" opens by itself
-// once per phone, the 🧤 button reopens it, tapping two swaps them, and a "לא בשער" player isn't in it.
+// 20b. Keeper order (rotating keepers): the team cards are plain lists; "סדר שוערים" never opens by
+// itself: a small note at the top offers it ("כן" opens a centered modal). Dragging the handle or
+// tapping two swaps them, a "לא בשער" player isn't in it, and one can be taken out of goal and back.
+// Toasts sit at the top, light, never over the dock.
 {
   const kc = await browser.newContext({ viewport: { width: 390, height: 844 }, gkIntro: true });
   const kp = await kc.newPage();
@@ -2510,6 +2512,7 @@ if (SB_URL) {
   await kp.locator('.roster li', { hasText: out.name }).first().locator('.swipe-content > button').click();
   await kp.locator('.sheet').getByRole('button', { name: 'לא בשער' }).click();
   await kp.locator('.sheet').getByRole('button', { name: 'שמירה' }).click();
+  assert(!(await kp.locator('.toast.show').count()), 'gk order: no "נשמר" toast after editing a player');
   const saved = (await stored()).players.find((x) => x.id === out.id);
   assert(saved.noGK === true && saved.canGK === false, `gk order: "לא בשער" saved ${JSON.stringify(saved)}`);
   await kp.goto(base + '#home');
@@ -2519,13 +2522,28 @@ if (SB_URL) {
   await kp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(kp);
   await kp.waitForSelector('.team');
   const sheet = kp.getByRole('dialog', { name: 'סדר שוערים' });
-  await sheet.waitFor({ timeout: 3000 }).catch(() => errors.push('gk order: not shown the first time'));
+  const offer = kp.locator('.toast.show', { hasText: 'סדר שוערים' });
+  await offer.waitFor({ timeout: 4000 }).catch(() => errors.push('gk order: no offer note after making teams'));
+  assert((await sheet.count()) === 0, 'gk order: never opens by itself');
+  // The note: at the top under the bar, light, not over "התחלת משחק".
+  const tb = await kp.locator('.toast').boundingBox();
+  const bar = await kp.locator('.topbar').boundingBox();
+  const dock = await kp.getByRole('button', { name: /התחלת משחק/ }).boundingBox();
+  assert(tb && bar && tb.y >= bar.y + bar.height - 4 && tb.y < 140, `toast: at the top ${JSON.stringify(tb)}`);
+  assert(!dock || tb.y + tb.height < dock.y, 'toast: not over the start button');
+  const bg = await kp.locator('.toast').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const btnBg = await kp.getByRole('button', { name: /התחלת משחק/ }).evaluate((e) => getComputedStyle(e).backgroundColor);
+  assert(bg !== btnBg, `toast: doesn't look like the main button ${bg}`);
   assert((await kp.locator('.team .slot').count()) === 0 && !(await kp.locator('.team-grid').innerText()).includes('🧤'), 'gk order: team cards have no 🧤 or numbers');
+  await offer.getByRole('button', { name: 'כן' }).click();
+  await sheet.waitFor({ timeout: 2000 }).catch(() => errors.push('gk order: "כן" did not open it'));
+  assert(await kp.locator('.sheet-backdrop.center .sheet-center', { has: kp.locator('.gk-teams') }).isVisible(), 'gk order: a centered modal');
   assert((await sheet.getByText('מתחלפים כל גול').count()) === 1, 'gk order: says how they switch');
   const r = (await stored()).result;
   const t = r.assignment[r.playerIds.indexOf(out.id)];
   assert(t >= 0, 'gk order: the "לא בשער" player is on a team');
-  const lists = await sheet.locator('.gk-team').evaluateAll((cs) => cs.map((c) => [...c.querySelectorAll('ol .name')].map((n) => n.textContent)));
+  const listsOf = () => sheet.locator('.gk-team').evaluateAll((cs) => cs.map((c) => [...c.querySelectorAll('ol .name')].map((n) => n.textContent)));
+  const lists = await listsOf();
   assert(lists.length === r.numTeams && !lists.flat().includes(out.name), `gk order: "לא בשער" not in the order ${JSON.stringify(lists)}`);
   assert((await sheet.locator('.gk-team').nth(t).locator('.gk-out').innerText()).includes(out.name), 'gk order: listed as "לא בשער"');
   assert(JSON.stringify((await sheet.locator('.gk-team').first().locator('ol .slot').allInnerTexts()).slice(0, 3)) === '["1","2","3"]', 'gk order: numbered 1, 2, 3');
@@ -2536,21 +2554,52 @@ if (SB_URL) {
   const after = await sheet.locator('.gk-team').first().locator('ol .name').allInnerTexts();
   assert(after[0] === n2 && after[1] === n1, `gk order: swapped on screen ${after}`);
   const nameOf = new Map((await stored()).players.map((x) => [x.id, x.name]));
-  const g0 = (await stored()).result.gkOrder[0].map((id) => nameOf.get(id));
+  const gkNames = async (team) => (await stored()).result.gkOrder[team].map((id) => nameOf.get(id));
+  const g0 = await gkNames(0);
   assert(g0[0] === n2 && g0[1] === n1, `gk order: swap saved ${g0}`);
+  // Drag the handle of #1 onto #3: they swap places.
+  {
+    const rows = sheet.locator('.gk-team').first().locator('ol li');
+    const third = await rows.nth(2).locator('.name').innerText();
+    const from = await rows.nth(0).locator('.gk-grip').boundingBox();
+    const to = await rows.nth(2).boundingBox();
+    await kp.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await kp.mouse.down();
+    await kp.mouse.move(from.x + from.width / 2, to.y + to.height / 2 - 10, { steps: 6 });
+    await kp.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 2 });
+    await kp.mouse.up();
+    const dragged = await sheet.locator('.gk-team').first().locator('ol .name').allInnerTexts();
+    assert(dragged[0] === third && dragged[2] === n2, `gk order: drag swapped on screen ${dragged}`);
+    const g = await gkNames(0);
+    assert(g[0] === third && g[2] === n2, `gk order: drag saved ${g}`);
+  }
+  // Take one out of goal, then put him back.
+  {
+    const team = sheet.locator('.gk-team').first();
+    const who = (await team.locator('ol .name').allInnerTexts())[1];
+    await team.getByRole('button', { name: who }).click();
+    await team.getByRole('button', { name: `להוציא את ${who} מהשער` }).click();
+    assert(!(await team.locator('ol .name').allInnerTexts()).includes(who) && (await team.locator('.gk-out').innerText()).includes(who), 'gk order: taken out of goal');
+    const p = (await stored()).players.find((x) => x.name === who);
+    assert(p.noGK === true, 'gk order: out of goal saved');
+    await team.getByRole('button', { name: `להחזיר את ${who} לשער` }).click();
+    assert((await team.locator('ol .name').allInnerTexts()).includes(who), 'gk order: put back in goal');
+    assert(!(await stored()).players.find((x) => x.name === who).noGK, 'gk order: back in goal saved');
+  }
+  const order0 = (await gkNames(0)).filter((n) => n !== out.name);
   await sheet.getByRole('button', { name: 'סגירה' }).click();
   await kp.reload();
   await kp.waitForSelector('.team');
-  await kp.waitForTimeout(300);
-  assert((await kp.getByRole('dialog', { name: 'סדר שוערים' }).count()) === 0, 'gk order: only once per phone');
+  await kp.waitForTimeout(1500);
+  assert((await kp.getByRole('dialog', { name: 'סדר שוערים' }).count()) === 0 && !(await kp.locator('.toast.show').count()), 'gk order: no offer once opened');
   await kp.getByRole('button', { name: '🧤 סדר שוערים' }).click();
-  assert(await kp.getByRole('dialog', { name: 'סדר שוערים' }).isVisible(), 'gk order: the 🧤 button reopens it');
+  assert(await kp.getByRole('dialog', { name: 'סדר שוערים' }).isVisible(), 'gk order: the 🧤 button opens it');
   // The match screen: who is in goal now and who is next; never the "לא בשער" player.
   await kp.getByRole('dialog', { name: 'סדר שוערים' }).getByRole('button', { name: 'סגירה' }).click();
   await kp.getByRole('button', { name: /התחלת משחק/ }).click();
   const keepers = await kp.locator('.side .keeper').allInnerTexts();
-  assert(keepers[0] === `🧤 ${n2}` && !keepers.some((k) => k.includes(out.name)), `gk order: keeper on the match screen ${keepers}`);
-  assert((await kp.locator('.side .keeper-next').first().innerText()) === `הבא: ${n1}`, 'gk order: next keeper shown');
+  assert(keepers[0] === `🧤 ${order0[0]}` && !keepers.some((k) => k.includes(out.name)), `gk order: keeper on the match screen ${keepers} ${order0}`);
+  assert((await kp.locator('.side .keeper-next').first().innerText()) === `הבא: ${order0[1]}`, 'gk order: next keeper shown');
   await kc.close();
 }
 
