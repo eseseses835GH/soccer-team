@@ -1,6 +1,6 @@
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, type Constraints, type Pair, type Solution } from '../engine';
 import { addTeam, startSession, swapKeepers, type MatchState } from '../match/match';
-import { DEFAULT_SETTINGS, engineOptions, noGKIds, teamBibs, type AppState, type Player, type Settings } from './model';
+import { engineOptions, noGKIds, teamBibs, type AppState, type Player, type Settings } from './model';
 import { addEvening, buildEvening, eveningId, mergeHistory, nightOf, stampSides, teamMembers, type EveningRecord } from './history';
 import { addFromBench, lateArrive, lateJoin, type LateChoice } from './late';
 import { moveBorrowers } from './borrow';
@@ -18,7 +18,6 @@ export type Action =
   | { type: 'setPresent'; ids: string[]; now: number }
   | { type: 'setTeamSize'; size: number }
   | { type: 'setSettings'; settings: Settings }
-  | { type: 'resetWeights' }
   | { type: 'addConstraint'; kind: keyof Constraints; pair: Pair }
   | { type: 'removeConstraint'; kind: keyof Constraints; index: number }
   | {
@@ -182,11 +181,6 @@ function baseReducer(state: AppState, action: Action): AppState {
       return { ...state, teamSize: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Math.round(action.size))) };
     case 'setSettings':
       return { ...state, settings: action.settings };
-    case 'resetWeights':
-      return {
-        ...state,
-        settings: { ...state.settings, weights: DEFAULT_SETTINGS.weights, leadershipThreshold: DEFAULT_SETTINGS.leadershipThreshold },
-      };
     case 'addConstraint': {
       const [a, b] = action.pair;
       if (a === b) return state;

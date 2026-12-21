@@ -15,7 +15,6 @@ import { LateSheet } from './LateSheet';
 import { LeaveSheet } from './LeaveSheet';
 import { rerollTeams, splitTeams } from './split';
 import { SwapTeams, type Sel } from './SwapTeams';
-import { teamTotals } from '../state/splitCore';
 
 /** Live evaluation of a result against current ratings and settings. */
 export function evaluateResult(state: AppState, r: GameResult, assignment = r.assignment) {
@@ -105,8 +104,6 @@ export function TeamsScreen() {
   const nameOf = (id: string) => byId.get(id)?.name ?? '?';
   const rotate = state.settings.gkMode === 'rotate';
   const noGK = noGKIds(state.players);
-  // v20: one number per team, the same one a player sees when he makes teams.
-  const totals = teamTotals(r.playerIds, r.assignment, k, state.players, state.settings.weights);
 
   const eveningStarted = !!state.match && (state.match.history.length > 0 || state.match.goals.length > 0 || state.match.clock.elapsedMs > 0 || state.match.clock.running);
   const reroll = async () => {
@@ -182,9 +179,8 @@ export function TeamsScreen() {
         setSel={setSel}
         onSwap={(i, j) => dispatch({ type: 'swap', i, j })}
         onSwapSub={(subId, i) => dispatch({ type: 'swapSub', subId, i })}
-        totals={totals}
         animKey={animKey}
-        afterGrid={rotate ? <GkOrderButton onClick={() => setGkOpen(true)} /> : <p className="hint center small">🧤 השוער הקבוע של כל קבוצה</p>}
+        afterGrid={rotate && <GkOrderButton onClick={() => setGkOpen(true)} />}
         benchExtra={
           sel?.kind === 'sub' && (
             <p className="bench-hint">
@@ -201,7 +197,7 @@ export function TeamsScreen() {
           <Icon name="timer" /> {state.match ? 'חזרה למשחק' : 'התחלת משחק'}
         </button>
         <div className="row-2">
-          <button type="button" className="btn btn-wa" onClick={share}>
+          <button type="button" className="btn btn-quiet" onClick={share}>
             <Icon name="share" size={20} /> שיתוף
           </button>
           <button type="button" className="btn btn-quiet" onClick={() => (eveningStarted ? setConfirmReroll(true) : reroll())} disabled={busy}>
@@ -210,10 +206,10 @@ export function TeamsScreen() {
         </div>
         <div className="row-links">
           <button type="button" className="text-btn" onClick={() => setLate(true)}>
-            <Icon name="plus" size={18} /> הגיע מאוחר
+            <Icon name="plus" size={18} /> מישהו הגיע?
           </button>
           <button type="button" className="text-btn" onClick={() => setLeaving(true)}>
-            <Icon name="leave" size={18} /> עזב באמצע
+            <Icon name="leave" size={18} /> מישהו עזב?
           </button>
           {edited && (
             <button type="button" className="text-btn" onClick={() => dispatch({ type: 'resetSwaps' })}>
@@ -249,7 +245,6 @@ export function TeamsScreen() {
             </tbody>
           </table>
         </div>
-        <p className="hint small">משווים ממוצע לשחקן, כדי שקבוצה קצרה שמשלימה מהמפסידה תהיה הוגנת.</p>
       </details>
 
       {adding && r.subIds.includes(adding) && (

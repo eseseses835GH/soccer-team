@@ -118,7 +118,6 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     const settings = withEvening(withRules(state.settings, teams.reply), tonight);
     const result = teams.result;
     const edit = (a: Action) => setTeams((t) => (t ? { ...t, result: reducer({ ...state, settings, result: t.result }, a).result ?? t.result } : t));
-    const asSplit = keyOf(result.assignment) === keyOf(teams.reply.assignment) && result.playerIds.join() === teams.reply.playerIds.join();
     const start = () => {
       const now = Date.now();
       runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result: { ...result, createdAt: now }, match: null, dayAt: now });
@@ -136,7 +135,6 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
           setSel={setSel}
           onSwap={(i, j) => edit({ type: 'swap', i, j })}
           onSwapSub={(subId, i) => edit({ type: 'swapSub', subId, i })}
-          totals={asSplit ? teams.reply.totals : null}
           afterGrid={settings.gkMode === 'rotate' && <GkOrderButton onClick={() => setGkOpen(true)} />}
         />
         {gkOpen && settings.gkMode === 'rotate' && (

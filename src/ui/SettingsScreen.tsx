@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ATTR_KEYS, type Constraints } from '../engine';
-import { ATTR_LABELS, GK_EVERY_OPTIONS, goalsEvery } from '../i18n';
+import { type Constraints } from '../engine';
+import { GK_EVERY_OPTIONS, goalsEvery } from '../i18n';
 import { ACCENTS, BIBS, teamLook, type BibId } from '../state/model';
 import { useGroups, useStore } from '../state/store';
 import { STATUS_TEXT, useSync } from '../sync/SyncProvider';
 import { useUi } from './App';
-import { RatingSlider, Segmented, Stepper, Toggle } from './components';
+import { Segmented, Stepper, Toggle } from './components';
 import { Icon } from './icons';
 import { HelpLink } from './HelpScreen';
 import { OrganizersSheet } from './OrganizersSheet';
@@ -202,31 +202,6 @@ export function SettingsScreen({ focus }: { focus?: string }) {
           </ul>
         )}
       </SettingsFold>
-
-
-      <SettingsFold id="advanced" title="הנוסחה לחלוקה" value="כמה כל תכונה שוקלת">
-        <p className="hint">כמה כל תכונה חשובה כשמשווים בין הקבוצות. 0 = להתעלם.</p>
-        <div className="sliders">
-          {ATTR_KEYS.map((k) => (
-            <RatingSlider
-              key={k}
-              label={ATTR_LABELS[k]}
-              min={0}
-              max={5}
-              step={0.5}
-              value={settings.weights[k]}
-              onChange={(v) => set({ weights: { ...settings.weights, [k]: v } })}
-            />
-          ))}
-        </div>
-        <RatingSlider label="סף ״מנהיג״" value={settings.leadershipThreshold} onChange={(leadershipThreshold) => set({ leadershipThreshold })} />
-        <p className="hint small">כל קבוצה תקבל מנהיג (מנהיגות מהרמה הזו ומעלה), אם יש מספיק.</p>
-        <button type="button" className="btn btn-quiet btn-block" onClick={() => dispatch({ type: 'resetWeights' })}>
-          חזרה לברירת המחדל
-        </button>
-      </SettingsFold>
-
-
 
       <SettingsFold id="look" title="מראה" value={THEME_NAMES[settings.theme]}>
         <Segmented
