@@ -38,9 +38,18 @@ export interface Player extends EnginePlayer {
   form?: number;
 }
 
-/** Ids of players marked "לא בשער". */
-export function noGKIds(players: readonly { id: string; noGK?: boolean }[]): Set<string> {
-  return new Set(players.filter((p) => p.noGK).map((p) => p.id));
+/** Ids out of the keeper rotation: marked "לא בשער" on the player, plus tonight's `result.outGK`. */
+export function noGKIds(players: readonly { id: string; noGK?: boolean }[], result?: { outGK?: readonly string[] } | null): Set<string> {
+  const out = new Set(players.filter((p) => p.noGK).map((p) => p.id));
+  for (const id of result?.outGK ?? []) out.add(id);
+  return out;
+}
+
+/** Take a player out of goal (or put him back) for this evening only; empty → no field. */
+export function withOutGK<R extends { outGK?: string[] }>(r: R, id: string, out: boolean): R {
+  const { outGK: was = [], ...rest } = r;
+  const ids = out ? [...new Set([...was, id])] : was.filter((x) => x !== id);
+  return (ids.length ? { ...rest, outGK: ids } : rest) as R;
 }
 
 /** Mark or unmark "לא בשער". Marking him also drops 🧤 טוב בשער (the two contradict each other). */
@@ -123,6 +132,8 @@ export interface GameResult {
   createdAt: number;
   /** Teams made by a shuffle: the id of the night's first evening record (see eveningId). */
   night?: string;
+  /** "להוציא מהשער" in the keeper order: out of goal for this evening only (kept by shuffles, gone with a new evening). */
+  outGK?: string[];
 }
 
 export interface AppState {
@@ -364,10 +375,12 @@ export function sanitize(raw: unknown, now = Date.now()): AppState {
       Number.isInteger(g.numTeams) &&
       g.assignment.every((t) => Number.isInteger(t) && t >= 0 && t < g.numTeams);
     if (ok) {
-      const { night, ...rest } = g;
+      const { night, outGK, ...rest } = g;
+      const outIds = Array.isArray(outGK) ? [...new Set(outGK.filter((id) => typeof id === 'string' && ids.has(id)))] : [];
       result = {
         ...rest,
         ...(typeof night === 'string' && night && night.length <= 64 ? { night } : {}),
+        ...(outIds.length ? { outGK: outIds } : {}),
         pool: Array.isArray(g.pool) ? g.pool.filter((s) => s?.assignment?.length === g.playerIds.length) : [],
         shown: Array.isArray(g.shown) ? g.shown : [],
         generated: g.generated?.length === g.assignment.length ? g.generated : g.assignment,

@@ -1,6 +1,6 @@
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, type Constraints, type Pair, type Solution } from '../engine';
 import { addTeam, startSession, swapKeepers, type MatchState } from '../match/match';
-import { engineOptions, noGKIds, teamBibs, type AppState, type Player, type Settings } from './model';
+import { engineOptions, noGKIds, teamBibs, withOutGK, type AppState, type Player, type Settings } from './model';
 import { addEvening, buildEvening, eveningId, mergeHistory, nightOf, stampSides, teamMembers, type EveningRecord } from './history';
 import { addFromBench, lateArrive, lateJoin, type LateChoice } from './late';
 import { moveBorrowers } from './borrow';
@@ -53,6 +53,8 @@ export type Action =
   | { type: 'resetSwaps' }
   /** "סדר שוערים": swap two players of one team in its keeper order. */
   | { type: 'swapKeepers'; team: number; a: string; b: string }
+  /** "להוציא מהשער" / ↩ in the keeper order: this evening only. */
+  | { type: 'setOutGK'; id: string; out: boolean }
   /** Someone arrived late (late.ts): he goes in now or waits on the side; nobody reshuffled. */
   | { type: 'lateJoin'; player?: Player; id: string; choice: LateChoice; seed: number; now: number }
   /** One or several arrived (v38): `players` = new to the roster. */
@@ -99,7 +101,7 @@ export function leaveCtx(state: AppState): LeaveCtx {
     constraints: state.constraints,
     rotate: state.settings.gkMode === 'rotate',
     every: state.settings.gkSwitchGoals,
-    noGK: noGKIds(state.players),
+    noGK: noGKIds(state.players, state.result),
   };
 }
 
@@ -127,7 +129,7 @@ export function reducer(state: AppState, action: Action): AppState {
   }
   // The teams changed under a match session: whoever is in goal stays in goal (new teams: no).
   if (next.result && next.result !== state.result && action.type !== 'shuffle' && action.type !== 'setResult') {
-    const held = holdKeepers(state.result, prev, next.result, match, { ...leaveCtx(next), prevNoGK: noGKIds(state.players) });
+    const held = holdKeepers(state.result, prev, next.result, match, { ...leaveCtx(next), prevNoGK: noGKIds(state.players, state.result) });
     if (held !== match) return { ...next, match: held };
     return next;
   }
@@ -228,7 +230,7 @@ function baseReducer(state: AppState, action: Action): AppState {
       // Rotating keepers: whoever already stood in goal tonight goes after those who haven't.
       let gkOrder = action.gkOrder;
       if (state.settings.gkMode === 'rotate') {
-        const noGK = noGKIds(state.players);
+        const noGK = noGKIds(state.players, old);
         const tonight = old.night ?? nightOf(eveningId(old));
         const ownId = eveningId(old);
         const parts: KeeperPart[] = state.history
@@ -259,6 +261,8 @@ function baseReducer(state: AppState, action: Action): AppState {
           gkOrder,
           createdAt: action.now,
           ...(night ? { night } : {}),
+          // Same evening: whoever was taken out of goal tonight stays out.
+          ...(old.outGK?.length ? { outGK: old.outGK.filter((id) => action.playerIds.includes(id) || action.subIds.includes(id)) } : {}),
         },
         match: startSession(action.sizes.length),
       };
@@ -315,6 +319,11 @@ function baseReducer(state: AppState, action: Action): AppState {
       if (!r || action.team < 0 || action.team >= r.numTeams) return state;
       const gkOrder = Array.from({ length: r.numTeams }, (_, t) => (t === action.team ? swapKeepers(teamMembers(r, t), action.a, action.b) : (r.gkOrder[t] ?? [])));
       return { ...state, result: { ...r, gkOrder } };
+    }
+    case 'setOutGK': {
+      const r = state.result;
+      if (!r || !r.playerIds.includes(action.id) || !!r.outGK?.includes(action.id) === action.out) return state;
+      return { ...state, result: withOutGK(r, action.id, action.out) };
     }
     case 'lateJoin': {
       if (!state.result) return state;
@@ -379,8 +388,11 @@ function baseReducer(state: AppState, action: Action): AppState {
       return { ...state, result: null, match: null };
     case 'setMatch':
       return { ...state, match: action.match, dayAt: action.now };
-    case 'endEvening':
-      return { ...state, history: archive(state, action.now, action.id), match: null, dayAt: action.now };
+    case 'endEvening': {
+      // The evening is over: "out of goal tonight" ends with it.
+      const result = state.result?.outGK ? (({ outGK: _, ...r }) => r)(state.result) : state.result;
+      return { ...state, history: archive(state, action.now, action.id), result, match: null, dayAt: action.now };
+    }
     case 'mergeHistory':
       return { ...state, history: mergeHistory(state.history, action.records) };
     case 'deleteEvening':

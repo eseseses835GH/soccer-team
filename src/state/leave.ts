@@ -9,7 +9,7 @@ import { suggestSwaps, type Constraints, type EngineOptions, type SwapSuggestion
 import { buildProblem, cost } from '../engine/cost';
 import { gkCount, keeperIndex, rotation, shiftFor, shiftOf, withShift, type MatchState } from '../match/match';
 import { stampSides, teamMembers } from './history';
-import type { GameResult, Player } from './model';
+import { noGKIds, type GameResult, type Player } from './model';
 
 /** Fewer than this on a team and it can't play (same minimum as the split). */
 export const MIN_LEFT = 2;
@@ -126,8 +126,8 @@ export function holdKeepersOnNoGK<S extends { players: readonly Player[]; result
   after: S,
 ): S {
   if (!after.match || !after.result || !before.match || !before.result) return after;
-  const a = noGKOf(before.players);
-  const b = noGKOf(after.players);
+  const a = noGKIds(before.players, before.result);
+  const b = noGKIds(after.players, after.result);
   if (sameSet(a, b)) return after;
   const match = holdKeepers(before.result, before.match, after.result, after.match, {
     rotate: after.settings.gkMode === 'rotate',
@@ -137,7 +137,6 @@ export function holdKeepersOnNoGK<S extends { players: readonly Player[]; result
   });
   return match === after.match ? after : { ...after, match };
 }
-const noGKOf = (players: readonly Player[]) => new Set(players.filter((p) => p.noGK).map((p) => p.id));
 
 function engineRoster(ctx: LeaveCtx, ids: string[]) {
   const byId = new Map(ctx.players.map((p) => [p.id, p]));

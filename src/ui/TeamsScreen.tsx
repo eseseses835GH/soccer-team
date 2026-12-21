@@ -103,7 +103,7 @@ export function TeamsScreen() {
   const animKey = `${r.createdAt}-${r.shown.length}`;
   const nameOf = (id: string) => byId.get(id)?.name ?? '?';
   const rotate = state.settings.gkMode === 'rotate';
-  const noGK = noGKIds(state.players);
+  const noGK = noGKIds(state.players, r);
 
   const eveningStarted = !!state.match && (state.match.history.length > 0 || state.match.goals.length > 0 || state.match.clock.elapsedMs > 0 || state.match.clock.running);
   const reroll = async () => {
@@ -285,8 +285,10 @@ export function TeamsScreen() {
           noGK={noGK}
           onSwap={(team, a, b) => dispatch({ type: 'swapKeepers', team, a, b })}
           onOut={(id, out) => {
+            // Out: this evening only. Back (↩): drops tonight's mark, else the player's own "לא בשער".
             const p = byId.get(id);
-            if (p) dispatch({ type: 'updatePlayer', player: withNoGK(p, out) });
+            if (out || r.outGK?.includes(id)) dispatch({ type: 'setOutGK', id, out });
+            else if (p?.noGK) dispatch({ type: 'updatePlayer', player: withNoGK(p, false) });
           }}
           onClose={() => setGkOpen(false)}
         />

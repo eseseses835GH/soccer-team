@@ -9,7 +9,7 @@
 // copies ids, names, match-running settings and the match.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { teamMembers, type EveningRecord } from '../state/history';
-import { defaultMatchMs, teamBibs, type GameResult, type Settings } from '../state/model';
+import { defaultMatchMs, noGKIds, teamBibs, type GameResult, type Settings } from '../state/model';
 import { gkCount, inDrawExtraTime, keeperAt, matchLength, score, shiftOf, type MatchState, type Pens } from '../match/match';
 import { fail } from './supabase';
 
@@ -109,6 +109,8 @@ export interface LiveData {
   night?: string;
   /** v12: how the runner runs matches. */
   rules?: LiveRules;
+  /** Taken out of goal for this evening only (GameResult.outGK); players marked "לא בשער" come from the roster. */
+  outGK?: string[];
   teamSize: number;
   /** Everyone tonight (teams, subs, borrowed) with the name at the time. */
   players: { id: string; name: string }[];
@@ -165,7 +167,7 @@ export function liveFromState({ result: r, match: m, players, settings, now }: L
   if (!r) return null;
   const bibs = teamBibs(settings, r.numTeams);
   const rotate = settings.gkMode === 'rotate';
-  const noGK = new Set(players.filter((p) => p.noGK).map((p) => p.id));
+  const noGK = noGKIds(players, r);
   const teams: LiveTeam[] = Array.from({ length: r.numTeams }, (_, t) => {
     const ids = teamMembers(r, t);
     return { bib: bibs[t], ids, keeper: keeperAt(ids, gkCount(m, t, settings.gkSwitchGoals), settings.gkSwitchGoals, !!m && rotate, noGK, shiftOf(m, t)).now };
@@ -176,6 +178,7 @@ export function liveFromState({ result: r, match: m, players, settings, now }: L
     at: now,
     createdAt: r.createdAt,
     ...(r.night ? { night: r.night } : {}),
+    ...(r.outGK?.length ? { outGK: [...r.outGK] } : {}),
     rules: { gkRotate: rotate, gkEvery: settings.gkSwitchGoals, matchMs: defaultMatchMs(settings), drawExtraMinutes: settings.drawExtraMinutes },
     teamSize: r.teamSize,
     players: players.filter((p) => tonight.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
@@ -268,6 +271,8 @@ export function sanitizeLive(raw: unknown): LiveData | null {
   if (gone.length) out.gone = gone;
   if (int(r.createdAt) !== null) out.createdAt = r.createdAt as number;
   if (typeof r.night === 'string' && r.night && r.night.length <= 64) out.night = r.night;
+  const outGK = strs(r.outGK);
+  if (outGK.length) out.outGK = outGK;
   const ru = rec(r.rules);
   if (ru) {
     out.rules = {

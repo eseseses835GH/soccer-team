@@ -2794,20 +2794,27 @@ if (SB_URL) {
     const g = await gkNames(0);
     assert(g[0] === third && g[2] === n2, `gk order: drag saved ${g}`);
   }
-  // Take one out of goal, then put him back.
+  // Take one out of goal (this evening only: result.outGK, not his "לא בשער"), back, and out again.
+  let who;
   {
     const team = sheet.locator('.gk-team').first();
-    const who = (await team.locator('ol .name').allInnerTexts())[1];
-    await team.getByRole('button', { name: who }).click();
-    await team.getByRole('button', { name: `להוציא את ${who} מהשער` }).click();
+    who = (await team.locator('ol .name').allInnerTexts())[1];
+    const takeOut = async () => {
+      await team.getByRole('button', { name: who }).click();
+      await team.getByRole('button', { name: `להוציא את ${who} מהשער` }).click();
+    };
+    await takeOut();
     assert(!(await team.locator('ol .name').allInnerTexts()).includes(who) && (await team.locator('.gk-out').innerText()).includes(who), 'gk order: taken out of goal');
-    const p = (await stored()).players.find((x) => x.name === who);
-    assert(p.noGK === true, 'gk order: out of goal saved');
+    const st = await stored();
+    const p = st.players.find((x) => x.name === who);
+    assert(st.result.outGK?.includes(p.id) && !p.noGK, `gk order: out of goal for tonight only ${JSON.stringify(st.result.outGK)} ${p.noGK}`);
     await team.getByRole('button', { name: `להחזיר את ${who} לשער` }).click();
     assert((await team.locator('ol .name').allInnerTexts()).includes(who), 'gk order: put back in goal');
-    assert(!(await stored()).players.find((x) => x.name === who).noGK, 'gk order: back in goal saved');
+    assert(!(await stored()).result.outGK, 'gk order: back in goal saved');
+    await takeOut();
+    if (process.env.GK_SHOTS) await kp.waitForTimeout(300).then(() => kp.screenshot({ path: `${process.env.GK_SHOTS}/gk-out-tonight.png` }));
   }
-  const order0 = (await gkNames(0)).filter((n) => n !== out.name);
+  const order0 = (await gkNames(0)).filter((n) => n !== out.name && n !== who);
   await sheet.getByRole('button', { name: 'סגירה' }).click();
   await kp.reload();
   await kp.waitForSelector('.team');
@@ -2815,12 +2822,36 @@ if (SB_URL) {
   assert((await kp.getByRole('dialog', { name: 'סדר שוערים' }).count()) === 0 && !(await kp.locator('.toast.show').count()), 'gk order: no offer once opened');
   await kp.getByRole('button', { name: '🧤 סדר שוערים' }).click();
   assert(await kp.getByRole('dialog', { name: 'סדר שוערים' }).isVisible(), 'gk order: the 🧤 button opens it');
-  // The match screen: who is in goal now and who is next; never the "לא בשער" player.
+  assert(!(await kp.getByRole('dialog', { name: 'סדר שוערים' }).locator('.gk-team').first().locator('ol .name').allInnerTexts()).includes(who), 'gk order: still out of goal after a reload');
+  // The match screen: who is in goal now and who is next; never a "לא בשער" player.
   await kp.getByRole('dialog', { name: 'סדר שוערים' }).getByRole('button', { name: 'סגירה' }).click();
   await kp.getByRole('button', { name: /התחלת משחק/ }).click();
   const keepers = await kp.locator('.side .keeper').allInnerTexts();
-  assert(keepers[0] === `🧤 ${order0[0]}` && !keepers.some((k) => k.includes(out.name)), `gk order: keeper on the match screen ${keepers} ${order0}`);
-  assert((await kp.locator('.side .keeper-next').first().innerText()) === `הבא: ${order0[1]}`, 'gk order: next keeper shown');
+  assert(keepers[0] === `🧤 ${order0[0]}` && !keepers.some((k) => k.includes(out.name) || k.includes(who)), `gk order: keeper on the match screen ${keepers} ${order0}`);
+  assert((await kp.locator('.side .keeper-next').first().innerText()) === `הבא: ${order0[1]}`, 'gk order: next keeper shown (skips tonight\'s out)');
+  // The evening ends: next evening he is back in the order; the player's own "לא בשער" stays.
+  const tonightAt = (await stored()).result.createdAt;
+  await kp.getByRole('button', { name: 'סיום הערב' }).click();
+  await kp.locator('.sheet').getByRole('button', { name: 'סיום הערב' }).click();
+  await kp.locator('.sheet').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  await kp.waitForTimeout(500);
+  assert(!(await stored()).result?.outGK, 'gk order: the evening ended, out-of-goal cleared');
+  await kp.goto(base + '#home');
+  await kp.getByRole('button', { name: 'עושים כוחות' }).click();
+  const again = kp.locator('.sheet').getByRole('button', { name: /כוחות חדשים|עושים/ });
+  if (await again.count()) await again.first().click();
+  await kp.waitForSelector('.team');
+  await kp.getByRole('button', { name: '🧤 סדר שוערים' }).click();
+  {
+    const d = kp.getByRole('dialog', { name: 'סדר שוערים' });
+    const inOrder = (await d.locator('ol .name').allInnerTexts());
+    const outs = (await d.locator('.gk-out').allInnerTexts()).join(' ');
+    assert(inOrder.includes(who) && !outs.includes(who), `gk order: next evening ${who} is in the order again ${inOrder}`);
+    assert(!inOrder.includes(out.name) && outs.includes(out.name), 'gk order: the permanent "לא בשער" is unaffected');
+    const st = await stored();
+    assert(st.result.createdAt !== tonightAt, 'gk order: new teams for the next evening');
+    assert(!st.result.outGK && st.players.find((x) => x.id === out.id).noGK === true, 'gk order: new evening starts clean, flag kept');
+  }
   await kc.close();
 }
 

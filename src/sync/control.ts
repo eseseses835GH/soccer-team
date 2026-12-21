@@ -80,6 +80,7 @@ export function liveToState(live: LiveData, dfltMs: number | null = null): LiveI
     gkOrder: live.teams.map((t) => [...t.ids]),
     createdAt: live.createdAt ?? live.at,
     ...(live.night ? { night: live.night } : {}),
+    ...(live.outGK?.length ? { outGK: [...live.outGK] } : {}),
   };
   const out: LiveImport = { result, match: null, bibs: live.teams.map((t) => t.bib), players: [...live.players, ...(live.gone ?? []).filter((g) => !live.players.some((p) => p.id === g.id))].map((p) => ({ ...p })) };
   const lm = live.match;
@@ -124,7 +125,8 @@ const sameTeams = (r: GameResult, imp: GameResult) =>
 export function importLive(local: { result: GameResult | null }, live: LiveData, dfltMs: number | null = null): LiveImport {
   const imp = liveToState(live, dfltMs);
   if (local.result && sameTeams(local.result, imp.result)) {
-    imp.result = { ...local.result, gkOrder: imp.result.gkOrder };
+    const { outGK: _, ...rest } = local.result;
+    imp.result = { ...rest, gkOrder: imp.result.gkOrder, ...(imp.result.outGK ? { outGK: imp.result.outGK } : {}) };
   }
   return imp;
 }

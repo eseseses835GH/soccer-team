@@ -143,7 +143,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
             name={(id) => state.players.find((p) => p.id === id)?.name ?? '?'}
             photo={(id) => state.players.find((p) => p.id === id)?.photo}
             every={settings.gkSwitchGoals}
-            noGK={noGKIds(state.players)}
+            noGK={noGKIds(state.players, result)}
             onSwap={(team, a, b) => edit({ type: 'swapKeepers', team, a, b })}
             onClose={() => setGkOpen(false)}
           />

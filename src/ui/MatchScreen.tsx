@@ -205,7 +205,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     const own = members(t);
     return [...own, ...borrowedInto(m, t).filter((id) => !own.includes(id))];
   };
-  const noGK = noGKIds(state.players);
+  const noGK = noGKIds(state.players, r);
   const rotate = state.settings.gkMode === 'rotate';
   const every = state.settings.gkSwitchGoals;
   const keeperId = (t: number) => keeperAt(members(t), gkCount(m, t, every), every, rotate, noGK, shiftOf(m, t));

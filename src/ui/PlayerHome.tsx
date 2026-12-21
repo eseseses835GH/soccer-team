@@ -460,7 +460,7 @@ export function LiveView({
           name={name}
           photo={(id) => roster.find((x) => x.id === id)?.photo}
           every={data.rules?.gkEvery ?? 1}
-          noGK={new Set(roster.filter((p) => p.noGK).map((p) => p.id))}
+          noGK={new Set([...roster.filter((p) => p.noGK).map((p) => p.id), ...(data.outGK ?? [])])}
           onClose={() => setGkOpen(false)}
         />
       )}
