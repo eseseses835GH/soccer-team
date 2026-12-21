@@ -262,7 +262,7 @@ small {
   gap: 8px;
   font-weight: 800;
   font-size: 1.2rem;
-  letter-spacing: -0.01em;
+  letter-spacing: normal;
   flex: 1;
 }
 .brand-mark {
@@ -346,7 +346,7 @@ small {
   font-weight: 800;
   background: var(--hero);
   color: var(--hero-ink);
-  letter-spacing: -0.01em;
+  letter-spacing: normal;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 10px 24px -12px rgb(0 0 0 / 0.45);
 }
 .btn-quiet {
@@ -808,7 +808,7 @@ input[type='range']::-moz-range-thumb {
 .hero h1 {
   font-size: 2.1rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: normal;
   line-height: 1.1;
 }
 .hero-count {
@@ -981,7 +981,7 @@ input[type='range']::-moz-range-thumb {
 .empty h2 {
   font-size: 1.6rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: normal;
   margin-block-end: 8px;
 }
 .empty p {
@@ -2239,7 +2239,7 @@ thead th {
 .ev-hero h1 {
   font-size: 1.85rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: normal;
   line-height: 1.15;
   margin-block: 4px 2px;
 }
