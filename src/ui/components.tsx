@@ -546,3 +546,21 @@ export function Toast({ message }: { message: string | null }) {
     </div>
   );
 }
+
+/** What a paste will add: one small chip per name, ✕ drops it. Nothing when the list is empty. */
+export function NameChips<T extends { id: string; name: string }>({ players, onRemove, detail }: { players: T[]; onRemove: (p: T) => void; detail?: (p: T) => ReactNode }) {
+  if (!players.length) return null;
+  return (
+    <ul className="name-chips" aria-label="מי ייכנס">
+      {players.map((p) => (
+        <li key={p.id} className="name-chip">
+          <span className="name-chip-name">{p.name}</span>
+          {detail?.(p)}
+          <button type="button" className="name-chip-x" aria-label={`בלי ${p.name}`} onClick={() => onRemove(p)}>
+            <Icon name="close" size={14} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -4,16 +4,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Position } from '../engine';
 import { MAX_CARDS, applyCards, toggleCard, type CardId } from '../state/cards';
-import { ROSTER_TEMPLATE, parseBackup, parseRoster, restoreBackup, type ParsedRoster } from '../state/io';
+import { ROSTER_TEMPLATE, parseBackup, restoreBackup } from '../state/io';
+import { parsePaste } from '../state/paste';
 import { newId, type Player } from '../state/model';
 import { nextStep, prevStep, rateStep, roundDone, startRound, stepStart, type Round } from '../state/quickRate';
 import { useGroups, useStore } from '../state/store';
-import { fromNames, isWhatsAppChat, nameKey, parseWhatsAppChat, pickNames, readFileText, takeShared, type PickedNames } from '../state/whatsapp';
+import { fromNames, nameKey, pickNames, readFileText, takeShared, type PickedNames } from '../state/whatsapp';
 import { downloadText } from '../share';
 import { usePlayerVotes } from '../sync/OrganizerSync';
 import { useVoterId } from '../sync/SyncProvider';
 import { useUi } from './App';
-import { CardBadges, CardPicker, LevelPicker, PositionBadges, PositionPicker, Sheet, levelText } from './components';
+import { CardBadges, CardPicker, LevelPicker, NameChips, PositionBadges, PositionPicker, Sheet, levelText } from './components';
 import { Icon } from './icons';
 import { usePlayerGate } from './useGate';
 
@@ -37,7 +38,9 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
   const [withUnnamed, setWithUnnamed] = useState(false);
   const [round, setRound] = useState<Round | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const parsed: ParsedRoster = parseRoster(text, state.players.map((p) => p.name));
+  const [dropped, setDropped] = useState<Set<string>>(new Set());
+  const all = parsePaste(text, state.players.map((p) => p.name));
+  const parsed = { ...all, players: all.players.filter((p) => !dropped.has(nameKey(p.name))) };
   const inRoster = new Set(state.players.map((p) => nameKey(p.name)));
 
   const showPicked = (p: PickedNames) => {
@@ -186,7 +189,7 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
         rows={6}
         placeholder="מדביקים כאן…"
         value={text}
-        onChange={(e) => (isWhatsAppChat(e.target.value) ? showPicked(parseWhatsAppChat(e.target.value)) : setText(e.target.value))}
+        onChange={(e) => setText(e.target.value)}
         aria-label="רשימת שחקנים"
       />
       <div className="row-links">
@@ -230,13 +233,15 @@ export function ImportSheet({ onClose, shared = false }: { onClose: () => void; 
               ))}
             </ul>
           )}
-          <ul className="preview-list">
-            {parsed.players.slice(0, 30).map((p) => (
-              <li key={p.id}>
-                {p.name} <span className="muted">{levelText(p.attrs.overall)}</span> <PositionBadges player={p} /> <CardBadges cards={p.cards} all />
-              </li>
-            ))}
-          </ul>
+          <NameChips
+            players={parsed.players}
+            onRemove={(p) => setDropped((d) => new Set(d).add(nameKey(p.name)))}
+            detail={(p) => (
+              <>
+                {parsed.leveled.includes(p.id) && <span className="muted">{levelText(p.attrs.overall)}</span>} <PositionBadges player={p} /> <CardBadges cards={p.cards} all />
+              </>
+            )}
+          />
         </div>
       )}
       <button type="button" className="btn btn-primary btn-block" disabled={!parsed.players.length} onClick={() => commit(parsed.players)}>
