@@ -683,7 +683,11 @@ for (const scheme of ['light', 'dark']) {
     await pp.getByRole('button', { name: /החלפת קבוצה/ }).click();
     await pshot('p05-groups');
     await pp.keyboard.press('Escape');
-    await pp.getByRole('button', { name: 'ערבים קודמים' }).click();
+    // Game history is in "הדף שלי" (v44).
+    await pp.getByRole('button', { name: 'הדף שלי' }).click();
+    await pp.getByRole('button', { name: 'היסטוריית משחקים' }).click();
+    const pick = pp.getByRole('dialog', { name: /היסטוריה של איזו קבוצה/ });
+    if (await pick.isVisible().catch(() => false)) await pick.locator('li button').first().click();
     await pshot('p06-history');
     await pp.locator('.ev-list button').first().click();
     await pshot('p06b-evening', true);

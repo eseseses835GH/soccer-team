@@ -6,7 +6,7 @@ import type { EveningRecord } from '../state/history';
 import { addStats, EMPTY_STATS, initialOf, myPct, myStats, recentEvenings, type MyStats, type Profile } from '../state/me';
 import { bibLook } from '../state/model';
 import { effectiveLevel } from '../state/form';
-import { localKV, useGroups, useStore } from '../state/store';
+import { isDemoGroup, localKV, useGroups, useStore } from '../state/store';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
 import { cleanName, isPlayerGroup, loadPublic, MAX_PLAYER_NAME, publicKey } from '../sync/playerGroup';
 import { playersApi } from '../sync/players';
@@ -67,6 +67,8 @@ export function MeScreen() {
   const [orgMe, setOrgMe] = useState<Record<string, OrgMe | null>>({});
   const [claimFor, setClaimFor] = useState<Row | null>(null);
   const [nameFor, setNameFor] = useState<Row | null>(null);
+  /** "היסטוריית משחקים" with more than one group: which group's history. */
+  const [historyPick, setHistoryPick] = useState(false);
   /** Re-read the caches after a rename / switch here. */
   const [tick, setTick] = useState(0);
   const user = sync.userId ?? '';
@@ -121,10 +123,14 @@ export function MeScreen() {
   const recent = recentEvenings(mine.map((r) => ({ groupId: r.meta.id, history: r.history, playerId: r.playerId })));
   const nameOf = (r: Row) => r.roster.find((p) => p.id === r.playerId)?.name;
 
-  const open = (gid: string, route: 'home' | 'evening' | 'claim' = 'home', param = '') => {
+  const open = (gid: string, route: 'home' | 'evening' | 'claim' | 'history' = 'home', param = '') => {
     groups.switchTo(gid);
     go(route, param);
   };
+  // Game history moved here from the home top bar: every group on this phone, the one open on home first.
+  const all = groups.index.groups.filter((g) => !isDemoGroup(g.id));
+  const historyGroups = [...all.filter((g) => g.id === groups.current.id), ...all.filter((g) => g.id !== groups.current.id)];
+  const openHistory = () => (historyGroups.length > 1 ? setHistoryPick(true) : go('history'));
 
   return (
     <section className="me" aria-label="הדף שלי">
@@ -140,6 +146,22 @@ export function MeScreen() {
           <p className="muted small">מחובר עם {profile.google ? 'Google' : 'מייל'}</p>
         </div>
       </header>
+
+      <ul className="ev-list me-links">
+        <li>
+          <button type="button" onClick={openHistory}>
+            <span className="me-link-icon" aria-hidden="true">
+              <Icon name="history" size={20} />
+            </span>
+            <span className="ev-row-text">
+              <span className="name">היסטוריית משחקים</span>
+            </span>
+            <span className="ev-chev" aria-hidden="true">
+              <Icon name="back" size={18} />
+            </span>
+          </button>
+        </li>
+      </ul>
 
       {rows.length > 0 && (
         <>
@@ -281,6 +303,32 @@ export function MeScreen() {
               setNameFor(null);
             }}
           />
+        </Sheet>
+      )}
+
+      {historyPick && (
+        <Sheet title="היסטוריה של איזו קבוצה?" onClose={() => setHistoryPick(false)}>
+          <ul className="ev-list history-pick" aria-label="קבוצות">
+            {historyGroups.map((g) => {
+              const n = (g.id === groups.current.id ? state : loadGroupState(localKV, g.id)).history.length;
+              const here = g.id === groups.current.id;
+              return (
+                <li key={g.id}>
+                  <button type="button" aria-current={here || undefined} className={here ? 'is-current' : undefined} onClick={() => open(g.id, 'history')}>
+                    <span className="ev-row-text">
+                      <span className="name">{g.name}</span>
+                      <small className="muted">{n ? plural(n, 'ערב אחד', 'ערבים') : 'עוד אין ערבים'}</small>
+                    </span>
+                    {here && (
+                      <span className="history-pick-tick" aria-hidden="true">
+                        <Icon name="check" size={18} />
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </Sheet>
       )}
 

@@ -507,7 +507,7 @@ export function HistoryScreen({ readOnly = false }: { readOnly?: boolean }) {
   }
 
   return (
-    <section className="history" aria-label="ערבים קודמים">
+    <section className="history" aria-label="היסטוריית משחקים">
       <Segmented
         label="תצוגה"
         value={view}

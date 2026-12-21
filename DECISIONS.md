@@ -1164,3 +1164,10 @@ User: when rating players, let me go back in the list.
 ## Quick rating: arrows instead of "חזרה" / "דילוג" (v43)
 - The user didn't like the "חזרה" text link. Now ‹ 2/4 › sits right above "רוצה להוסיף עוד על השחקן?": the right arrow goes back, the left arrow skips forward without saving. "דילוג" as a button is gone (the forward arrow is it); "הבא" saves and moves on, a small "סיום" ends early.
 - Arrows are hidden (not removed) at the ends so the counter stays centred.
+
+## Game history moves into "הדף שלי" (v44)
+- The home top bar had too many icons and cut the group name ("הקבוצה …" / "כדו…"). The history icon is gone from it; "הדף שלי" (the avatar) has one row, "היסטוריית משחקים", above "הקבוצות שלי".
+- More than one group on the phone: a sheet "היסטוריה של איזו קבוצה?" lists them, the group open on home first with a tick; a tap switches to that group and opens its history (the same HistoryScreen). One group: straight to it. "חזרה" from there returns to "הדף שלי".
+- Logged out there is no "הדף שלי", so the icon stays in the top bar only then (rare: making teams asks to log in).
+- The screen is titled "היסטוריית משחקים" (was "ערבים קודמים"), the owner's words. The player tour's avatar step says so.
+- Narrow phones (< 380px): the ball mark next to "כוחות" on the home bar is hidden so the group name gets the room. "כדורגל בשישי" and even "כדורגל שישי בבוקר" fit uncut at 360px with four buttons.
