@@ -185,14 +185,20 @@
 .cards-tile {
   position: relative;
 }
+/* My card's ✎ hangs under the shield's tip, in the row gap: it covers nothing on the card. */
+.cards-tile.is-mine {
+  padding-block-end: 24px;
+}
 .cards-tile-mine {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-start: 4px;
+  inset-block-end: 0;
+  left: 50%;
+  translate: -50% 0;
   display: grid;
   place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
+  inline-size: 26px;
+  block-size: 26px;
+  border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-ink);

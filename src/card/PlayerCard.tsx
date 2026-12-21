@@ -87,10 +87,10 @@ export function cardTexts(p: PlayerCardProps): CardText[] {
   out.push({ text: name, x: 150, y: 342, size: nameSize, weight: 800, fill: '#ffffff', shadow: true });
   const hasScore = typeof p.score === 'number' && Number.isFinite(p.score);
   if (hasScore) out.push({ text: String(Math.round(p.score!)), x: 250, y: 66, size: 27, weight: 900, fill: ink });
-  if (p.position) out.push({ text: POSITION_NAMES[p.position], x: 250, y: hasScore ? 104 : 60, size: hasScore ? 10.5 : 12, weight: 700, fill: '#ffffff' });
+  if (p.position) out.push({ text: POSITION_NAMES[p.position], x: 250, y: hasScore ? 104 : 60, size: hasScore ? 10.5 : 12, weight: 700, fill: '#ffffff', shadow: true });
   if (p.style.number) {
     const fill = shirtInk(shirt, p.style.pattern);
-    out.push({ text: String(p.style.number), x: 50, y: 70, size: 17, weight: 900, fill, outline: fill === '#ffffff' ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)' });
+    out.push({ text: String(p.style.number), x: JERSEY_AT.x + 22 * JERSEY_AT.k, y: JERSEY_AT.y + 33 * JERSEY_AT.k, size: Array.from(String(p.style.number)).length > 1 ? 19 : 21, weight: 900, fill, outline: fill === '#ffffff' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.75)' });
   }
   const stats = (p.stats ?? []).slice(0, 3);
   const xs = stats.length === 1 ? [150] : stats.length === 2 ? [124, 176] : [108, 150, 192];
@@ -186,6 +186,17 @@ export function PlayerCard(props: PlayerCardProps) {
         <clipPath id={id('jersey')}>
           <path d={JERSEY} />
         </clipPath>
+        {/* Dark corner scrims over a photo, so the badges in the top corners read on any picture. */}
+        <radialGradient id={id('scrimL')} cx="48" cy="62" r="78" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#000" stopOpacity="0.62" />
+          <stop offset="0.55" stopColor="#000" stopOpacity="0.32" />
+          <stop offset="1" stopColor="#000" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={id('scrimR')} cx="252" cy="72" r="82" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#000" stopOpacity="0.5" />
+          <stop offset="0.55" stopColor="#000" stopOpacity="0.25" />
+          <stop offset="1" stopColor="#000" stopOpacity="0" />
+        </radialGradient>
         <pattern id={id('net')} width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <path d="M0,0 H18 M0,0 V18" stroke="#fff" strokeWidth="0.6" fill="none" />
         </pattern>
@@ -233,6 +244,12 @@ export function PlayerCard(props: PlayerCardProps) {
         ) : (
           <path d={SILHOUETTE} fill="#fff" opacity="0.14" />
         )}
+        {img && (
+          <g aria-hidden="true">
+            <rect width={VIEW_W} height={VIEW_H} fill={`url(#${id('scrimL')})`} />
+            {(hasScore || props.position) && <rect width={VIEW_W} height={VIEW_H} fill={`url(#${id('scrimR')})`} />}
+          </g>
+        )}
 
         {/* Collar band in the shirt's real colours. */}
         <g clipPath={`url(#${id('collar')})`}>
@@ -255,13 +272,14 @@ export function PlayerCard(props: PlayerCardProps) {
           <path d={hexPath(250, 58, 21.5)} fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.8" />
         </g>
       )}
-      {props.position && <rect x="222" y={hasScore ? 92 : 46} width="56" height={hasScore ? 17 : 20} rx="8.5" fill="#000" fillOpacity="0.42" stroke={`url(#${id('metal')})`} strokeWidth="1" />}
-      <g transform="translate(28,40)">
+      {props.position && <rect x="222" y={hasScore ? 92 : 46} width="56" height={hasScore ? 17 : 20} rx="8.5" fill="#000" fillOpacity="0.6" stroke={`url(#${id('metal')})`} strokeWidth="1" />}
+      <g transform={`translate(${JERSEY_AT.x},${JERSEY_AT.y}) scale(${JERSEY_AT.k})`}>
+        <path d={JERSEY} transform="translate(0,1.4)" fill="#000" fillOpacity="0.4" />
         <g clipPath={`url(#${id('jersey')})`}>
           <rect width="44" height="42" fill={c1} />
           <Pattern pattern={style.pattern} c1={c1} c2={c2} y={0} h={42} w={44} scale={0.3} />
         </g>
-        <path d={JERSEY} fill="none" stroke={`url(#${id('metal')})`} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d={JERSEY} fill="none" stroke={`url(#${id('metal')})`} strokeWidth="1.4" strokeLinejoin="round" />
       </g>
 
       <path d={shieldPath(0)} fill={`url(#${id('sheen')})`} />
@@ -279,7 +297,7 @@ export function PlayerCard(props: PlayerCardProps) {
           fill={t.fill}
           fillOpacity={t.opacity}
           letterSpacing={t.spacing}
-          style={t.shadow || t.outline ? { paintOrder: 'stroke', stroke: t.outline ?? 'rgba(0,0,0,0.45)', strokeWidth: t.outline ? 2.2 : 3, strokeLinejoin: 'round' } : undefined}
+          style={t.shadow || t.outline ? { paintOrder: 'stroke', stroke: t.outline ?? 'rgba(0,0,0,0.45)', strokeWidth: t.outline ? 2.6 : 3, strokeLinejoin: 'round' } : undefined}
         >
           {t.text}
         </text>
@@ -289,6 +307,7 @@ export function PlayerCard(props: PlayerCardProps) {
 }
 
 /** A small shirt (44×42) for the number. */
+export const JERSEY_AT = { x: 24, y: 35, k: 1.18 };
 export const JERSEY = 'M14,1 L4,6 L0,17 L8,20 L9,41 L35,41 L36,20 L44,17 L40,6 L30,1 Q22,8 14,1 Z';
 
 const SILHOUETTE = 'M150,92 a42,46 0 1 1 -0.1,0 Z M60,290 C64,232 98,206 150,206 C202,206 236,232 240,290 Z';

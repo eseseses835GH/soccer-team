@@ -1,6 +1,6 @@
 /**
  * The regulars' cards (no guests), two per row: my own card first (✎), then players with a photo, then the rest
- * (silhouette). A tap opens the card large (CardSheet, with שיתוף; on my own card also "עריכת הקלף"). Scores as in CardViewer: players' phones only the public
+ * (silhouette); ✎ hangs under my card's tip (covers nothing). A tap opens the card large (CardSheet, with שיתוף; on my own card also "עריכת הקלף"). Scores as in CardViewer: players' phones only the public
  * copy's `score`, organizer phones from the level.
  */
 import { useMemo, useState } from 'react';
@@ -74,7 +74,7 @@ function Tile({ data, groupId, mine, onOpen }: { data: CardData; groupId: string
   const img = useCardImages(groupId, data);
   const saved = cardStyleOf(groupId, data.id, undefined);
   return (
-    <button type="button" className="cards-tile" aria-label={mine ? 'הקלף שלי' : `הקלף של ${data.name}`} onClick={onOpen}>
+    <button type="button" className={`cards-tile${mine ? ' is-mine' : ''}`} aria-label={mine ? 'הקלף שלי' : `הקלף של ${data.name}`} onClick={onOpen}>
       <PlayerCard
         name={data.name}
         position={data.position}
@@ -87,7 +87,7 @@ function Tile({ data, groupId, mine, onOpen }: { data: CardData; groupId: string
       />
       {mine && (
         <span className="cards-tile-mine" aria-hidden="true">
-          <Icon name="edit" size={16} />
+          <Icon name="edit" size={14} />
         </span>
       )}
     </button>

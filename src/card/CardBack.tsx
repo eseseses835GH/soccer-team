@@ -3,7 +3,7 @@
  * corners as on the front, his name and his record as a list. Same viewBox as PlayerCard.
  */
 import { useId } from 'react';
-import { FONT, JERSEY, Pattern, VIEW_H, VIEW_W, hexPath, shieldPath, shirtInk, type CardStat } from './PlayerCard';
+import { FONT, JERSEY, JERSEY_AT, Pattern, VIEW_H, VIEW_W, hexPath, shieldPath, shirtInk, type CardStat } from './PlayerCard';
 import { POSITION_NAMES, luma, metalInk, metalStops, mix, shirtOf, tierOf, type CardPosition, type CardStyle } from './style';
 
 export interface CardBackProps {
@@ -113,22 +113,23 @@ export function CardBack({ name, position, score, style, record, group, size = 2
           </text>
         </g>
       )}
-      <g transform="translate(28,40)">
+      <g transform={`translate(${JERSEY_AT.x},${JERSEY_AT.y}) scale(${JERSEY_AT.k})`}>
+        <path d={JERSEY} transform="translate(0,1.4)" fill="#000" fillOpacity="0.4" />
         <g clipPath={`url(#${id('jersey')})`}>
           <rect width="44" height="42" fill={c1} />
           <Pattern pattern={style.pattern} c2={c2} y={0} h={42} w={44} scale={0.3} />
         </g>
-        <path d={JERSEY} fill="none" stroke={`url(#${id('metal')})`} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d={JERSEY} fill="none" stroke={`url(#${id('metal')})`} strokeWidth="1.4" strokeLinejoin="round" />
       </g>
       {style.number ? (
         <text
-          x="50"
-          y="70"
+          x={JERSEY_AT.x + 22 * JERSEY_AT.k}
+          y={JERSEY_AT.y + 33 * JERSEY_AT.k}
           {...text}
           fontWeight="900"
-          fontSize="17"
+          fontSize={String(style.number).length > 1 ? 19 : 21}
           fill={shirtInk(shirt, style.pattern)}
-          style={{ paintOrder: 'stroke', stroke: shirtInk(shirt, style.pattern) === '#ffffff' ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)', strokeWidth: 2.2, strokeLinejoin: 'round' }}
+          style={{ paintOrder: 'stroke', stroke: shirtInk(shirt, style.pattern) === '#ffffff' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.75)', strokeWidth: 2.6, strokeLinejoin: 'round' }}
         >
           {style.number}
         </text>

@@ -37,7 +37,7 @@ export async function renderCardPng(props: PlayerCardProps, width = 900, type: '
     ctx.globalAlpha = t.opacity ?? 1;
     if (t.shadow || t.outline) {
       ctx.lineJoin = 'round';
-      ctx.lineWidth = (t.outline ? 2.2 : 3) * k;
+      ctx.lineWidth = (t.outline ? 2.6 : 3) * k;
       ctx.strokeStyle = t.outline ?? 'rgba(0,0,0,0.45)';
       ctx.strokeText(t.text, t.x * k, t.y * k);
     }
