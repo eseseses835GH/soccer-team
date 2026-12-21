@@ -1644,19 +1644,48 @@ thead th {
 .preview {
   margin-block: 8px 14px;
 }
-.preview-list {
+.name-chips {
   list-style: none;
   padding: 0;
-  margin: 8px 0 0;
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  max-block-size: 30vh;
+  overflow-y: auto;
 }
-.preview-list li {
-  padding: 4px 10px;
+.name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 36px;
+  padding-inline: 12px 2px;
   border-radius: var(--r-pill);
   background: var(--sunk);
   font-size: 0.9rem;
+  font-weight: 600;
+}
+.name-chip-name {
+  max-inline-size: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name-chip .muted {
+  font-weight: 400;
+}
+.name-chip-x {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+}
+.name-chip-x:active {
+  background: var(--line);
 }
 .skipped {
   margin: 6px 0 0;
@@ -1761,8 +1790,8 @@ thead th {
   flex: none;
 }
 .look-tick {
-  inline-size: 28px;
-  block-size: 28px;
+  inline-size: 32px;
+  block-size: 32px;
   border-radius: 50%;
   background: var(--accent);
   flex: none;

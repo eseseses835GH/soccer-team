@@ -1164,3 +1164,13 @@ User: when rating players, let me go back in the list.
 ## Quick rating: arrows instead of "חזרה" / "דילוג" (v43)
 - The user didn't like the "חזרה" text link. Now ‹ 2/4 › sits right above "רוצה להוסיף עוד על השחקן?": the right arrow goes back, the left arrow skips forward without saving. "דילוג" as a button is gone (the forward arrow is it); "הבא" saves and moves on, a small "סיום" ends early.
 - Arrows are hidden (not removed) at the ends so the counter stays centred.
+
+## Pasting a WhatsApp list: only the players, shown as chips (v44)
+UX audit: pasting a real sign-up list ("רשימה לשישי 20:00 ⚽ / 1. אלי / … / 6. / 7.") added the title and the empty slots as players and kept emoji in names; copied messages gave only the senders; "אלי, יוסי, דני" was one player.
+- **Lists** (`io.ts`: `rosterLines`, `cleanLine`, `splitNames`): two numbered lines or more make a sign-up list. Lines above the first number are its title and go; below, numbered and bulleted lines, plus short plain lines (someone added himself without a number). Never a player: empty slots ("6.", "7. ___"), titles/footers/section lines (a time, a date, a link, a trailing ":", first word like רשימה/מגרש/מחיר/מחליפים/שישי/list/friday…), sentences (5+ words), chatter ("תודה רבה", "יאללה", anything with "?"), crossed-out / ❌ / "לא מגיע" lines. Numbering "1." "1)" "1 -" "1:" "#1" "1️⃣" "🔟", bullets. Names lose emoji, ✅, *bold*, notes in brackets, "- אולי", phone numbers. Levels on a line still work ("1. אלי 8").
+- **"גיא +1" / "(+1)" / "+2"**: Guy and a guest each ("האורח של גיא", "… 2"), added as occasional (מזדמנים) and not asked in the quick rating.
+- **One line with commas** of plain names is split; a line with a level, a position, a keeper word or a card stays one player (the CSV template is unchanged).
+- **Copied WhatsApp messages** (`paste.ts`, iPhone "[date, time] name:" and Android "date, time - name:"): the last message holding a numbered list wins (lists are re-posted as people join), then later messages: "אני בא" / "+1" / 👍 → the sender, a bare name ("דני", "11. רון", "נועם, עומר") → that name, "לא מגיע" / "-1" → the sender is dropped. With none of that: everyone who wrote, as before. Exported chat files are unchanged (senders + members).
+- **Preview**: under the box, the names as small chips with ✕ ("מי משחק אצלכם?" and the "ייבוא רשימה" text box); "הוספה (N)" counts what's left. No new text.
+- Repeats and names already in the roster are matched by `nameKey` (case/spaces ignored).
+- Tests: `src/state/paste.test.ts`; e2e 1 (list chips, ✕, copied messages, comma list).

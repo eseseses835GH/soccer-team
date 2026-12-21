@@ -1,31 +1,23 @@
 // The fast start (v39): paste the names → rate them one tap each → everyone ticked for tonight, home
 // with "עושים כוחות" ready. From the welcome's "דילוג" and the empty roster's home screen.
 import { useRef, useState } from 'react';
-import { applyCards } from '../state/cards';
-import { parseRoster } from '../state/io';
-import { newId, type Player } from '../state/model';
+import { isGuest } from '../state/guests';
+import type { Player } from '../state/model';
+import { parsePaste } from '../state/paste';
 import { startRound, type Round } from '../state/quickRate';
 import { useGroups, useStore } from '../state/store';
-import { nameKey, pickNames } from '../state/whatsapp';
+import { nameKey } from '../state/whatsapp';
 import { useUi } from './App';
-import { Sheet } from './components';
+import { NameChips, Sheet } from './components';
 import { ImportSheet, QuickRate } from './ImportSheet';
 import { usePlayerGate } from './useGate';
 
 export const RATE_TITLE = 'בוא נדרג אותם';
 
-/** Names from the box: a pasted WhatsApp chat / participants CSV, else one per line (levels kept). */
+/** Names from the box: a sign-up list, copied WhatsApp messages, a participants CSV, or one per line (levels kept). */
 export function pastedPlayers(text: string, roster: string[]): { players: Player[]; leveled: string[] } {
-  const picked = pickNames(text);
-  if (!picked) {
-    const r = parseRoster(text, roster);
-    return { players: r.players, leveled: r.leveled };
-  }
-  const have = new Set(roster.map(nameKey));
-  const players = picked.names
-    .filter((n) => !have.has(nameKey(n.name)))
-    .map(({ name }): Player => ({ id: newId(), name, attrs: applyCards(5, []), canGK: false, cards: [] }));
-  return { players, leveled: [] };
+  const r = parsePaste(text, roster);
+  return { players: r.players, leveled: r.leveled };
 }
 
 /** What was typed, per group, while this page lives: closing the login sheet (or this one) keeps it. */
@@ -44,7 +36,11 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
   };
   const [step, setStep] = useState<'paste' | 'file' | Round>('paste');
   const before = useRef(new Set(state.players.map((p) => p.id)));
-  const { players, leveled } = pastedPlayers(text, state.players.map((p) => p.name));
+  const parsed = pastedPlayers(text, state.players.map((p) => p.name));
+  // Names tapped off in the preview (by name, so they stay off while the text is edited).
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const players = parsed.players.filter((p) => !off.has(nameKey(p.name)));
+  const leveled = parsed.leveled;
   const n = players.length;
 
   // However it ends (the last level, "סיום", ✕): everyone added is here tonight.
@@ -63,7 +59,7 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
   };
 
   const add = () => {
-    const rate = players.filter((p) => !leveled.includes(p.id)).map((p) => p.id);
+    const rate = players.filter((p) => !leveled.includes(p.id) && !isGuest(p)).map((p) => p.id);
     gate(players, () => {
       drafts.delete(gid);
       const taken = new Set(groups.latest().app.players.map((p) => nameKey(p.name)));
@@ -89,6 +85,7 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        <NameChips players={players} onRemove={(p) => setOff((s) => new Set(s).add(nameKey(p.name)))} />
         <button type="button" className="btn btn-primary btn-block" disabled={!n} onClick={add}>
           {n ? `הוספה (${n})` : 'הוספה'}
         </button>

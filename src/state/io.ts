@@ -1,6 +1,7 @@
 import { CARDS, applyCards, sanitizeCards, type CardId } from './cards';
 import { parsePositionWords } from './positions';
-import { isPhone } from './whatsapp';
+import { isPhone, nameKey } from './whatsapp';
+import { newGuest } from './guests';
 import { newId, sanitizePlayer, sanitizeSettings, type Player, type Settings } from './model';
 import type { Constraints } from '../engine';
 import { sanitizeHistory, type EveningRecord } from './history';
@@ -14,32 +15,146 @@ export interface ParsedRoster {
   leveled: string[];
 }
 
-/** A list's numbering or bullet, as WhatsApp lists have them: "1. ", "2) ", "3 - ", "• ", "- ". */
-const LIST_MARK = /^(?:\d{1,2}(?:\s*[.)\-–:]\s*|\s+)(?=\D)|[-–•*·▪]\s*)/;
+/** A list's numbering or bullet, as WhatsApp lists have them: "1. ", "2) ", "3 - ", "#4", "5️⃣", "• ", "- ". */
+const LIST_MARK = /^(?:#?\d{1,2}(?:\s*[.)\-–:]+\s*|\s+|$)(?=\D|$)|\d\ufe0f?\u20e3\s*|🔟\s*|[-–•*·▪►➖]\s*)/u;
+/** A numbered line ("1. אלי", "6." an empty slot, "7️⃣ דני", "4 רון") — what makes a pasted text a sign-up list. */
+const NUMBERED = /^(?:#?\d{1,2}\s*[.)\-–:]|\d{1,2}\s+\p{L}|\d\ufe0f?\u20e3|🔟)/u;
+const BULLET = /^[-–•*·▪►➖]\s*\p{L}/u;
 
 // "טוב בשער" (the 🧤 chip's label) is read through its second word.
 const GK_WORDS = ['שוער', 'בשער', 'gk', 'goalkeeper', 'כן'];
 const HEADER_WORDS = ['שם', 'name'];
 
+/** Direction marks WhatsApp and phones wrap text in, and the BOM. */
+const MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+/** Emoji (with their joiners, variation selectors and skin tones) and check marks: never part of a name. */
+const EMOJI = /[\p{Extended_Pictographic}\u200d\ufe0f\u20e3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}✓✔☑]/gu;
+/** "Not coming": crossed out, ❌, "לא בא". */
+const OUT = /[❌✖🚫⛔]|(?:^|\s)(?:לא\s+(?:בא|באה|מגיע|מגיעה|יכול|יכולה)|ביטל|ביטלה|cancel(?:led)?|out)(?:\s|$)/iu;
+/** The first word of a title, footer or section line in a sign-up list (never a name). */
+const TITLE_WORDS = new Set(
+  (
+    'רשימה רשימת הרשמה מגרש מגרשים מיקום כתובת שעה שעת תאריך מחיר עלות תשלום ביט פייבוקס בפייבוקס בביט משחק משחקים כדורגל אימון ' +
+    'מחליפים ספסל ממתינים המתנה רזרבה רזרבות הערה הערות נא חובה להביא סה"כ סה״כ סהכ סך יום ימי ראשון שלישי רביעי חמישי שישי שבת ' +
+    'מוצ"ש מוצ״ש מוצאי הערב מחר היום השבוע ' +
+    'list game games match football soccer futsal pitch field location address time date price cost pay total bench subs waiting ' +
+    'reserves note notes please sunday monday tuesday wednesday thursday friday saturday tonight tomorrow today'
+  ).split(' '),
+);
+const LETTER = /\p{L}/u;
+/** Short messages and footers that are no name ("יאללה", "תודה רבה", "מי בא?"). */
+const CHATTER =
+  /^(?:יאללה|יאלה|סבבה|אחלה|תודה(?: רבה)?|בהצלחה|מעולה|יופי|אוקי|אוקיי|בסדר|כן|לא|אולי|נו|וואו|חח+|ממש|טוב|נראה|מתי|איפה|מי|מה|למה|כמה|בואו|בוא|יש|אין|ok|okay|yes|no|maybe|thanks|thank you|lol|haha+|nice|cool|great|who|when|where|yalla)(?:\s|$)/i;
+export const isChatter = (t: string) => /[?؟]/.test(t) || CHATTER.test(t.replace(EMOJI, '').replace(/[!.,]+/g, ' ').trim().toLowerCase());
+
+/** A title, a footer, a time, a date, a link or a section header — a line of a pasted list that is no player. */
+export function isJunkLine(line: string): boolean {
+  const l = line.replace(MARKS, '').replace(EMOJI, ' ').replace(/[*_~]/g, '').replace(/\s+/g, ' ').trim();
+  if (!l) return true;
+  if (/https?:|www\.|\.com\b|\.co\.il\b/i.test(l)) return true;
+  if (/\d{1,2}:\d{2}/.test(l) || /\d{1,2}\/\d{1,2}|\d{1,2}\.\d{1,2}\.\d{2,4}/.test(l)) return true;
+  if (/:$/.test(l)) return true;
+  const body = l.replace(LIST_MARK, '').trim();
+  const first = body.split(/[\s:,]/)[0].toLowerCase();
+  if (TITLE_WORDS.has(first) || TITLE_WORDS.has(first.replace(/^[בלה]/, ''))) return true;
+  // A sentence ("נא להגיע 10 דקות לפני"), not a name: many words and no level or fields.
+  if (!/[\d,;\t|]/.test(body) && body.split(' ').length > 4) return true;
+  return false;
+}
+
+/**
+ * The lines of a pasted text that hold players. A sign-up list (two numbered lines or more): what's
+ * above its first numbered line is the title and goes; under it, numbered and bulleted lines, and
+ * plain lines that look like a name (someone added himself without a number). Anything else: every
+ * line. Titles, footers, times, dates, links and section headers ("מחליפים:") never count.
+ */
+const numberedLines = (lines: string[]) => lines.map((l) => NUMBERED.test(l.replace(/^[*_]+/, '')));
+const splitLines = (text: string) => text.replace(MARKS, '').split(/\r?\n/).map((l) => l.trim());
+
+/** Two numbered lines or more: a sign-up list. */
+export const isSignUpList = (text: string) => numberedLines(splitLines(text)).filter(Boolean).length >= 2;
+
+export function rosterLines(text: string): string[] {
+  const lines = splitLines(text);
+  const numbered = numberedLines(lines);
+  const first = numbered.indexOf(true);
+  const isList = numbered.filter(Boolean).length >= 2;
+  return lines.filter((l, i) => {
+    if (!l || isJunkLine(l)) return false;
+    if (!isList) return true;
+    if (i < first) return false;
+    return numbered[i] || BULLET.test(l) || (l.split(/\s+/).length <= 3 && !isChatter(l));
+  });
+}
+
+/** Fields that make a line one player with details ("אבי, 8, הגנה") rather than a list of names. */
+const isDetail = (f: string) => {
+  const words = f.toLowerCase().split(/\s+/);
+  return /\d/.test(f) || GK_WORDS.some((w) => words.includes(w)) || parsePositionWords(words).length > 0 || parseCardNames(f).length > 0;
+};
+
+/** "אלי, יוסי, דני" on one line: names, split. "אבי, 8, הגנה" stays one player. */
+export function splitNames(line: string): string[] {
+  if (/\t/.test(line) || !/[,،;]/.test(line)) return [line];
+  const fields = line.split(/[,،;]/).map((f) => f.trim());
+  if (fields.some((f) => !f) || fields.some(isDetail) || fields.some((f) => f.split(/\s+/).length > 3)) return [line];
+  if (HEADER_WORDS.includes(fields[0].replace(LIST_MARK, '').trim().toLowerCase())) return [line];
+  return fields;
+}
+
+/**
+ * One list line, cleaned: no numbering, emoji, check marks, *bold* / _italic_, notes in brackets, a
+ * phone number or "- אולי" after the name. `guests`: "גיא +1" / "(+2)" brings that many friends.
+ * Null for a line that's no player: an empty slot ("6."), crossed out (~דני~, ❌, "לא מגיע").
+ */
+export function cleanLine(raw: string): { line: string; guests: number } | null {
+  let l = raw.replace(MARKS, '').trim().replace(/^[*_]+/, '').replace(LIST_MARK, '').trim();
+  if (/^~[^~]+~/.test(l.replace(EMOJI, '').trim()) || OUT.test(l)) return null;
+  let guests = 0;
+  l = l.replace(/\(?\s*\+\s*([1-5])(?!\d)\s*\)?/g, (_, n) => {
+    guests += Number(n);
+    return ' ';
+  });
+  l = l
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(EMOJI, ' ')
+    .replace(/[*_~]/g, '')
+    .replace(/\+?\d[\d\s\-]{7,}\d/g, ' ')
+    .replace(/\s+[-–—]\s+/, ', ')
+    .replace(/[\s\u00a0]+/g, ' ')
+    .replace(/[\s,.\-–:!?]+$/, '')
+    .trim();
+  return LETTER.test(l) ? { line: l, guests } : null;
+}
+
+/** "האורח של גיא" (and "2" on for a second one). */
+export const guestName = (host: string, n: number) => `האורח של ${host}${n > 1 ? ` ${n}` : ''}`;
+
 /**
  * Parse a roster typed or pasted by hand, one player per line:
  *   "אבי 8", "אבי, 8.5", "דני הקטן, 6, שוער, גורילה", "נועם 7 הגנה קישור", "יוסי" (level 5).
- * Works with CSV (comma/semicolon/tab) as exported from Excel or Sheets.
+ * Works with CSV (comma/semicolon/tab) as exported from Excel or Sheets, and with a WhatsApp
+ * sign-up list ("רשימה לשישי ⚽ / 1. אלי ✅ / 2. יוסי +1 / 3." — see rosterLines and cleanLine).
  */
 export function parseRoster(text: string, existingNames: string[] = []): ParsedRoster {
-  const taken = new Set(existingNames.map((n) => n.trim()));
+  return parseRosterLines(rosterLines(text.replace(/^\ufeff/, '')), existingNames);
+}
+
+/** parseRoster on lines already picked (a list found in a pasted chat, its senders). */
+export function parseRosterLines(lines: string[], existingNames: string[] = []): ParsedRoster {
+  const taken = new Set(existingNames.map(nameKey));
   const players: Player[] = [];
   const skipped: ParsedRoster['skipped'] = [];
   const leveled: string[] = [];
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
-  for (const raw of lines) {
+  for (const raw of lines.flatMap(splitNames)) {
     // A bare phone number is never a name (and never stored).
-    if (isPhone(raw.trim().split(/[,;\t|]/)[0])) {
+    if (isPhone(raw.trim().replace(LIST_MARK, '').split(/[,;\t|]/)[0])) {
       skipped.push({ line: 'מספר טלפון', reason: 'בלי שם' });
       continue;
     }
-    const line = raw.trim().replace(LIST_MARK, '').trim();
-    if (!line) continue;
+    const c = cleanLine(raw);
+    if (!c) continue;
+    const line = c.line;
     let name = '';
     let level = 5;
     let hasLevel = false;
@@ -60,13 +175,13 @@ export function parseRoster(text: string, existingNames: string[] = []): ParsedR
         rest = m[3] ?? '';
       } else name = line;
     }
-    name = name.replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 24);
-    if (!name || HEADER_WORDS.includes(name.toLowerCase())) continue;
+    name = name.replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 24).trim();
+    if (!name || !LETTER.test(name) || HEADER_WORDS.includes(name.toLowerCase())) continue;
     if (level < 1 || level > 10) {
       skipped.push({ line, reason: 'רמה חייבת להיות 1–10' });
       continue;
     }
-    if (taken.has(name)) {
+    if (taken.has(nameKey(name))) {
       skipped.push({ line, reason: 'השם כבר קיים' });
       continue;
     }
@@ -74,10 +189,16 @@ export function parseRoster(text: string, existingNames: string[] = []): ParsedR
     const canGK = GK_WORDS.some((w) => words.includes(w));
     const positions = parsePositionWords(words);
     const cards = parseCardNames(rest);
-    taken.add(name);
+    taken.add(nameKey(name));
     const id = newId();
     if (hasLevel) leveled.push(id);
     players.push({ id, name, attrs: applyCards(level, cards), canGK, cards, ...(positions.length ? { positions } : {}) });
+    for (let g = 1; g <= c.guests; g++) {
+      const gn = guestName(name, g).slice(0, 24);
+      if (taken.has(nameKey(gn))) continue;
+      taken.add(nameKey(gn));
+      players.push(newGuest(newId(), gn));
+    }
   }
   return { players, skipped, leveled };
 }

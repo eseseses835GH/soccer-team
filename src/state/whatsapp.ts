@@ -63,6 +63,21 @@ function senderOf(rest: string): string | null {
   return who;
 }
 
+/** The messages of a chat (exported or copied): sender (null for a notice) and the whole body, continuation lines included. */
+export function chatMessages(text: string): { sender: string | null; body: string }[] {
+  const out: { sender: string | null; body: string }[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const h = header(line);
+    if (!h) {
+      if (out.length) out[out.length - 1].body += '\n' + line;
+      continue;
+    }
+    const who = senderOf(h.rest);
+    out.push({ sender: who, body: who === null ? h.rest : h.rest.replace(/^(.+?):(?:\s|$)/, '') });
+  }
+  return out;
+}
+
 /** True when the text looks like a WhatsApp chat export (one of its first lines is a message header). */
 export function isWhatsAppChat(text: string): boolean {
   return text

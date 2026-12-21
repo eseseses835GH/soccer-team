@@ -80,7 +80,23 @@ await page.goto(base);
 // (The empty home's "הוספת שחקנים" opens the paste sheet, v39; one by one is on the players screen.)
 await page.getByRole('button', { name: 'הוספת שחקנים' }).click();
 assert(await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isVisible(), 'empty home: "הוספת שחקנים" opens the paste sheet');
-await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).getByRole('button', { name: 'סגירה' }).click();
+{
+  // v44: a real WhatsApp sign-up list — the title, empty slots and emoji are no players; "+1" is a guest;
+  // the names show as chips and ✕ drops one.
+  const ps = page.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+  await ps.getByLabel('השמות').fill('רשימה לשישי 20:00 ⚽\n1. אלי\n2. יוסי\n3. מוטי 👍\n4. גיא +1\n5.\n6.\n');
+  const chips = async () => (await ps.locator('.name-chip-name').allTextContents()).join('|');
+  assert((await chips()) === 'אלי|יוסי|מוטי|גיא|האורח של גיא', `paste: list chips (${await chips()})`);
+  assert(await ps.getByRole('button', { name: 'הוספה (5)' }).isVisible(), 'paste: "הוספה (5)"');
+  await ps.getByRole('button', { name: 'בלי מוטי' }).click();
+  assert((await chips()) === 'אלי|יוסי|גיא|האורח של גיא' && (await ps.getByRole('button', { name: 'הוספה (4)' }).isVisible()), 'paste: ✕ drops a name');
+  await ps.getByLabel('השמות').fill('[21/12/2026, 18:02] אלי: רשימה\n1. אלי\n2. יוסי\n3.\n[21/12/2026, 18:05] דני: אני בא');
+  assert((await chips()) === 'אלי|יוסי|דני', `paste: copied messages use the list (${await chips()})`);
+  await ps.getByLabel('השמות').fill('אלי, יוסי, רון');
+  assert((await chips()) === 'אלי|יוסי|רון', 'paste: a one-line comma list is three names');
+  await ps.getByLabel('השמות').fill('');
+  await ps.getByRole('button', { name: 'סגירה' }).click();
+}
 await page.getByRole('button', { name: 'השחקנים' }).click();
 const more = page.locator('form.add details.more');
 assert(!(await more.evaluate((d) => d.open)), '"more about the player" starts folded');
