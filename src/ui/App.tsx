@@ -51,7 +51,7 @@ const TITLES: Record<Route, string> = {
   match: 'משחק',
   players: 'השחקנים',
   settings: 'הגדרות',
-  history: 'ערבים קודמים',
+  history: 'היסטוריית משחקים',
   evening: 'סיכום הערב',
   help: 'שאלות ותשובות',
   rate: 'דירוג',
@@ -155,8 +155,11 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
   const routeNow = useRef(route);
   routeNow.current = route;
   const helpFrom = useRef<Route>('home');
+  /** Game history opens from "הדף שלי" (or, logged out, from home); "back" returns there. */
+  const historyFrom = useRef<Route>('home');
   const go = useCallback((r: Route, p = '') => {
     if (r === 'help' && HELP_FROM.includes(routeNow.current)) helpFrom.current = routeNow.current;
+    if (r === 'history' && (routeNow.current === 'me' || routeNow.current === 'home')) historyFrom.current = routeNow.current;
     setRoute(r);
     setParam(p);
     const hash = p ? `${r}/${encodeURIComponent(p)}` : r;
@@ -318,7 +321,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
     if (needs === 'match' && app.result && !app.match) dispatch({ type: 'setMatch', match: startSession(app.result.numTeams), now: Date.now() });
   };
 
-  const backTo = safeRoute === 'help' ? helpFrom.current : viewing && safeRoute === 'match' ? 'home' : PARENT[safeRoute];
+  const backTo = safeRoute === 'help' ? helpFrom.current : safeRoute === 'history' ? historyFrom.current : viewing && safeRoute === 'match' ? 'home' : PARENT[safeRoute];
 
   const doImport = () => {
     if (!incoming) return;
@@ -376,8 +379,9 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
               </span>
             </button>
             <nav className="top-actions" aria-label="תפריט">
-              {state.history.length > 0 && (
-                <button type="button" className="icon-btn" aria-label="ערבים קודמים" onClick={() => go('history')}>
+              {/* Game history lives in "הדף שלי" (the avatar); logged out there is no such page, so it stays here. */}
+              {!sync.profile && state.history.length > 0 && (
+                <button type="button" className="icon-btn" aria-label="היסטוריית משחקים" onClick={() => go('history')}>
                   <Icon name="history" />
                 </button>
               )}

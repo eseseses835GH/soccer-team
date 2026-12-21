@@ -256,7 +256,9 @@ assert((await page.locator('.ev-list li').count()) === 1, 'history lists the eve
 await page.getByRole('radio', { name: 'כל הזמנים' }).click();
 assert(await page.getByText('מלכי השערים').isVisible(), 'all-time scorers');
 await back();
-assert(await page.getByRole('button', { name: 'ערבים קודמים' }).isVisible(), 'history icon on the main screen');
+// v44: logged in (making teams asked), the history is in "הדף שלי", not the top bar.
+assert(await page.getByRole('button', { name: 'הדף שלי' }).isVisible(), 'logged in: avatar on the main screen');
+assert(!(await page.locator('.top-actions').getByRole('button', { name: 'היסטוריית משחקים' }).count()), 'logged in: no history icon in the top bar');
 
 // 8. Keep-apart pair is respected on a fresh split.
 await page.getByRole('button', { name: 'הגדרות' }).click();
@@ -299,9 +301,15 @@ await page.goto(base + '#home');
 await page.reload();
 assert(await page.getByText(/^0$/).first().isVisible(), 'attendance reset');
 assert(await page.getByRole('button', { name: /כמו בפעם הקודמת/ }).isVisible(), 'same-as-last offered');
-// …is saved to the history by the new-day reset.
-await page.getByRole('button', { name: 'ערבים קודמים' }).click();
-assert((await page.locator('.ev-list li').count()) === 2, 'new-day reset saved the unfinished evening');
+// …is saved to the history by the new-day reset. Logged in now (the split asked): no history icon in
+// the top bar; it's in "הדף שלי", straight to the history with one group (v44).
+assert(!(await page.locator('.top-actions').getByRole('button', { name: 'היסטוריית משחקים' }).count()), 'logged in: no history icon in the top bar');
+await page.getByRole('button', { name: 'הדף שלי' }).click();
+await page.getByRole('button', { name: 'היסטוריית משחקים' }).click();
+await page.waitForFunction(() => location.hash === '#history');
+assert((await page.locator('.history .ev-list li').count()) === 2, 'new-day reset saved the unfinished evening');
+await back();
+await page.waitForFunction(() => location.hash === '#me');
 await back();
 
 // 10. Backup file → restore on another phone (players screen → "ייבוא רשימה"). The roster link is gone
@@ -2807,6 +2815,26 @@ if (SB_URL) {
   t = await text();
   assert(/שישי בבוקר מארגן אני: גיל/.test(t), 'me: organizer group shows the claim');
   assert((await row('שישי בבוקר')) === 'שישי בבוקר 2 6 3 (50%) 4' && (await row('סה״כ')) === 'סה״כ 3 9 5 (56%) 6', `me: org + total stats ${await row('שישי בבוקר')} / ${await row('סה״כ')}`);
+  // v44: game history moved from the top bar into "הדף שלי": a group picker (the home group first and
+  // ticked), then that group's history; "back" returns here.
+  await mp.getByRole('button', { name: 'חזרה' }).click();
+  await mp.locator('.top-actions').waitFor();
+  assert(!(await mp.locator('.top-actions').getByRole('button', { name: 'היסטוריית משחקים' }).count()), 'me: no history icon in the top bar when logged in');
+  const homeGid = await mp.evaluate(() => JSON.parse(localStorage.getItem('kochot:groups')).currentId);
+  await mp.getByRole('button', { name: 'הדף שלי' }).click();
+  await mp.getByRole('button', { name: 'היסטוריית משחקים' }).click();
+  const pickH = mp.getByRole('dialog', { name: 'היסטוריה של איזו קבוצה?' });
+  await pickH.waitFor();
+  const pickRows = pickH.locator('li button');
+  assert((await pickRows.count()) === 2, `me: history picker lists both groups (${await pickRows.count()})`);
+  assert((await pickRows.first().getAttribute('aria-current')) === 'true' && /כדורגל בשכונה/.test(await pickRows.first().innerText()), `me: the home group is first and ticked (${await pickRows.first().innerText()})`);
+  await pickRows.nth(1).click();
+  await mp.waitForFunction(() => location.hash === '#history');
+  assert((await mp.evaluate(() => JSON.parse(localStorage.getItem('kochot:groups')).currentId)) === ORG_GID && homeGid !== ORG_GID, "me: picking a group opens that group's history");
+  assert((await mp.locator('.history .ev-list li').count()) === 2, `me: organizer group history (${await mp.locator('.history .ev-list li').count()})`);
+  await mp.getByRole('button', { name: 'חזרה' }).click();
+  await mp.waitForFunction(() => location.hash === '#me');
+  await mp.getByRole('heading', { name: 'גיל כהן' }).waitFor();
   const recent = await mp.locator('.me .ev-list').last().locator('li').allInnerTexts();
   assert(recent.length === 3 && /שישי בבוקר/.test(recent[0]) && /כדורגל בשכונה/.test(recent[1]), `me: recent evenings ${JSON.stringify(recent)}`);
   // Tap the newest (organizer group): it opens, on that evening.
@@ -3019,7 +3047,7 @@ if (SB_URL) {
   for (let i = 0; i < 50 && !(await hist()).includes(rec.id); i++) await op.waitForTimeout(100);
   assert((await hist()).includes(rec.id), `player evening: the organizer's history misses it (${await hist()})`);
   await op.goto(base + '#history');
-  await op.getByText('ערבים קודמים').first().waitFor({ timeout: 3000 }).catch(() => {});
+  await op.getByText('היסטוריית משחקים').first().waitFor({ timeout: 3000 }).catch(() => {});
   console.log("player evening: in the organizer's history after a sync");
   await octx.close();
 }

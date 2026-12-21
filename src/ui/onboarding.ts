@@ -40,7 +40,7 @@ export const PLAYER_STEPS: TourStep[] = [
   { route: 'home', sel: ['[data-tour="tonight"]'], text: 'כאן רואים את הערב\nואת הקבוצות' },
   { route: 'home', sel: ['[data-tour="rate"]'], text: 'מדרגים את החברים,\nבעילום שם' },
   { route: 'home', sel: ['[data-tour="cards"]'], text: 'הקלפים של כולם' },
-  { route: 'home', sel: ['[data-tour="me"]'], text: 'כאן מעצבים\nאת הקלף שלך' },
+  { route: 'home', sel: ['[data-tour="me"]'], text: 'הקלף שלך\nוהיסטוריית המשחקים' },
 ];
 
 export const stepsFor = (k: TourKind) => (k === 'org' ? ORG_STEPS : PLAYER_STEPS);

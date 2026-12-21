@@ -1197,3 +1197,9 @@ User: the teams screen has unclear terms; nobody will touch "הנוסחה לחל
 - **One primary:** "התחלת משחק" (hero) is the only coloured button; "שיתוף" is quiet like "הגרלה מחדש".
 - **Settings:** "הנוסחה לחלוקה" (weights, leader threshold, reset) is gone, with the `resetWeights` action. The split still reads `settings.weights` / `leadershipThreshold`, so a group with saved custom weights keeps them silently. No help answer pointed there.
 - e2e: main split (no team-pos / כוח / old jargon, one hint, no green button), 11c1 (14 at 5 on 360px: "מחכה · מקבלת שחקן מהמפסידה", wording, no overflow), Settings has no formula section; player evening/swap checks now assert no "כוח".
+## Game history moves into "הדף שלי" (v44)
+- The home top bar had too many icons and cut the group name ("הקבוצה …" / "כדו…"). The history icon is gone from it; "הדף שלי" (the avatar) has one row, "היסטוריית משחקים", above "הקבוצות שלי".
+- More than one group on the phone: a sheet "היסטוריה של איזו קבוצה?" lists them, the group open on home first with a tick; a tap switches to that group and opens its history (the same HistoryScreen). One group: straight to it. "חזרה" from there returns to "הדף שלי".
+- Logged out there is no "הדף שלי", so the icon stays in the top bar only then (rare: making teams asks to log in).
+- The screen is titled "היסטוריית משחקים" (was "ערבים קודמים"), the owner's words. The player tour's avatar step says so.
+- Narrow phones (< 380px): the ball mark next to "כוחות" on the home bar is hidden so the group name gets the room. "כדורגל בשישי" and even "כדורגל שישי בבוקר" fit uncut at 360px with four buttons.

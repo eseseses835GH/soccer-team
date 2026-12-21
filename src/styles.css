@@ -1886,6 +1886,12 @@ thead th {
   text-overflow: ellipsis;
   max-inline-size: 52vw;
 }
+/* Narrow phones (360px Android): the ball mark gives its room to the group name next to four top-bar buttons. */
+@media (max-width: 379px) {
+  .topbar.is-home .brand-mark {
+    display: none;
+  }
+}
 .chev {
   display: inline-flex;
   color: var(--ink-3);
@@ -2407,6 +2413,31 @@ thead th {
   color: var(--ink-3);
   display: grid;
   transform: scaleX(-1);
+}
+/* "הדף שלי": the game-history row (moved here from the home top bar), and its group picker. */
+.me-links {
+  margin-block-start: 18px;
+  border-block-start: 1px solid var(--line);
+}
+.me-links button {
+  min-block-size: 56px;
+}
+.me-link-icon {
+  inline-size: 36px;
+  block-size: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sunk);
+  color: var(--ink-2);
+}
+.history-pick button {
+  min-block-size: 60px;
+}
+.history-pick-tick {
+  display: grid;
+  color: var(--accent);
 }
 .board .name {
   flex: 1;
