@@ -2093,27 +2093,56 @@ thead th {
 }
 .toast {
   position: fixed;
-  inset-inline: 20px;
-  inset-block-end: calc(108px + env(safe-area-inset-bottom));
+  inset-inline: 16px;
+  inset-block-start: calc(env(safe-area-inset-top) + 60px);
   z-index: 60;
-  max-inline-size: 360px;
+  inline-size: fit-content;
+  max-inline-size: min(340px, calc(100vw - 32px));
   margin-inline: auto;
-  padding: 12px 18px;
-  border-radius: var(--r-pill);
-  background: var(--ink);
-  color: var(--bg);
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--edge), 0 6px 18px -6px rgb(0 0 0 / 0.22);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.86rem;
+  line-height: 1.35;
   opacity: 0;
-  transform: translateY(12px) scale(0.96);
+  transform: translateY(-8px);
   pointer-events: none;
-  box-shadow: var(--shadow-2);
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-spring);
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.toast:empty {
+  display: none;
 }
 .toast.show {
   opacity: 1;
   transform: none;
+}
+.toast-text {
+  min-inline-size: 0;
+}
+.toast-action {
+  flex: none;
+  margin-block: -6px;
+  margin-inline-end: -8px;
+  min-block-size: 36px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 800;
+}
+.toast.show .toast-action {
+  pointer-events: auto;
+}
+.toast-action:active {
+  background: var(--accent-soft);
 }
 @keyframes fade {
   from {
@@ -3951,17 +3980,28 @@ thead th {
 .gk-order-btn {
   margin-block: 6px 2px;
 }
+.gk-every {
+  margin-block: -4px 4px;
+}
 .gk-teams {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-  margin-block: 8px;
+  gap: 12px 10px;
+  margin-block: 8px 4px;
+}
+.gk-team {
+  min-inline-size: 0;
+  padding: 8px 6px 6px;
+  border-radius: var(--r-md);
+  background: var(--sunk);
+  border-block-start: 3px solid var(--team);
 }
 .gk-team h3 {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 1rem;
+  padding-inline: 6px;
+  font-size: 0.95rem;
   font-weight: 800;
 }
 .gk-team .dot {
@@ -3972,11 +4012,112 @@ thead th {
   margin: 4px 0 0;
   padding: 0;
 }
+.gk-team li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
 .gk-team .member {
-  min-block-size: 40px;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 42px;
+  gap: 6px;
+  padding-inline: 4px;
+}
+.gk-team .member .name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+}
+.gk-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 42px;
+  color: var(--ink-3);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gk-team li.dragging {
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: var(--shadow-2), var(--edge);
+  cursor: grabbing;
+}
+.gk-team li.drop {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--team);
+}
+.gk-out-btn {
+  display: block;
+  margin: 4px auto 2px;
+  min-block-size: 36px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--edge);
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .gk-out {
-  margin-block-start: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-block-start: 6px;
+  padding-inline: 6px;
+}
+.gk-out .label-out {
+  inline-size: 100%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.gk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--edge);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-3);
+}
+.gk-back span {
+  text-decoration: none;
+  color: var(--accent);
+  font-weight: 800;
+}
+.gk-help {
+  margin-block-start: 8px;
+}
+@media (max-width: 380px) {
+  .sheet-backdrop.center:has(.gk-teams) {
+    padding-inline: 10px;
+  }
+  .sheet-center:has(.gk-teams) {
+    padding-inline: 12px;
+  }
+  .gk-teams {
+    gap: 10px 6px;
+  }
 }
 .nogk-row {
   margin-block-start: 8px;

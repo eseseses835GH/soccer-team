@@ -61,7 +61,6 @@ export function LateSheet({ onClose, arrived, mode }: { onClose: () => void; arr
             className="btn btn-primary btn-block"
             onClick={() => {
               dispatch({ type: 'applyAssignment', assignment: s.assignment, swaps: s.swaps });
-              notify('בוצע');
               onClose();
             }}
           >

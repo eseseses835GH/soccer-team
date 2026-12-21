@@ -385,7 +385,6 @@ export function EveningScreen({ record: rec, readOnly = false }: { record: Eveni
               onClick={() => {
                 dispatch({ type: 'deleteEvening', id: rec.id });
                 go('history');
-                notify('הערב נמחק');
               }}
             >
               מחיקה

@@ -7,7 +7,6 @@ import { parsePaste } from '../state/paste';
 import { startRound, type Round } from '../state/quickRate';
 import { useGroups, useStore } from '../state/store';
 import { nameKey } from '../state/whatsapp';
-import { useUi } from './App';
 import { NameChips, Sheet } from './components';
 import { ImportSheet, QuickRate } from './ImportSheet';
 import { usePlayerGate } from './useGate';
@@ -25,7 +24,6 @@ const drafts = new Map<string, string>();
 
 export function StartSheet({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useStore();
-  const { notify } = useUi();
   const groups = useGroups();
   const gate = usePlayerGate();
   const gid = groups.current.id;
@@ -52,7 +50,6 @@ export function StartSheet({ onClose }: { onClose: () => void }) {
     const ids = now.players.filter((p) => !before.current.has(p.id)).map((p) => p.id);
     if (ids.length) {
       dispatch({ type: 'setPresent', ids: [...new Set([...now.presentIds, ...ids])], now: Date.now() });
-      notify('כולם מסומנים להיום ✓');
       window.scrollTo({ top: 0 });
     }
     onClose();

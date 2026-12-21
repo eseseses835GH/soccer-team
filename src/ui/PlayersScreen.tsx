@@ -152,7 +152,6 @@ export function PlayersScreen() {
     gate([player], () => {
       dispatch({ type: 'addPlayer', player, present: true });
       setFresh(player.id);
-      notify(`${n} נוסף ומסומן שהגיע`);
       setName('');
       setProfile(5, []);
       setCanGK(false);
@@ -169,7 +168,6 @@ export function PlayersScreen() {
   const pending = pendingRegulars(guests);
   const settle = (p: Player, regular: boolean) => {
     dispatch({ type: 'updatePlayer', player: regular ? makeRegular(p) : keepGuest(p) });
-    notify(regular ? `${p.name} קבוע בקבוצה` : `${p.name} נשאר אורח`);
   };
   const present = new Set(state.presentIds);
   const inTeams = new Set(state.result ? [...state.result.playerIds, ...state.result.subIds] : []);
@@ -177,7 +175,6 @@ export function PlayersScreen() {
   const bringBack = (p: Player) => {
     if (state.result && !inTeams.has(p.id)) return setArrived(p);
     dispatch({ type: 'setPresent', ids: [...state.presentIds, p.id], now: Date.now() });
-    notify(`${p.name} מסומן שהגיע`);
   };
   const picked = sorted.filter((p) => selected.includes(p.id));
   const allSelected = sorted.length > 0 && picked.length === sorted.length;
@@ -375,7 +372,6 @@ export function PlayersScreen() {
           }}
           onSave={(p) => {
             dispatch({ type: 'updatePlayer', player: p });
-            notify('נשמר');
             setEditing(null);
           }}
           onDelete={(p) => {
@@ -393,7 +389,6 @@ export function PlayersScreen() {
           }}
           onConfirm={() => {
             dispatch({ type: 'deletePlayers', ids: deleting.map((p) => p.id) });
-            notify(deleting.length > 1 ? `${deleting.length} שחקנים נמחקו` : `${deleting[0].name} נמחק`);
             setDeleting(null);
             stopSelecting();
           }}

@@ -384,7 +384,7 @@ export function LiveView({
   const next = m?.queue[0];
   // Rotating keepers: no 🧤 in the lists before a match (it would read as "he's the keeper"); the order is in "סדר שוערים".
   const rotate = data.rules?.gkRotate !== false;
-  const [gkOpen, setGkOpen] = useGkOrderSheet(rotate);
+  const [gkOpen, setGkOpen] = useGkOrderSheet(rotate, `p${data.createdAt}`);
   const showKeeper = !!m || !rotate;
 
   return (

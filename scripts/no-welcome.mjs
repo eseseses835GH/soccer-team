@@ -1,6 +1,6 @@
 // Test helper: every new browser context starts with the first-visit "פעם ראשונה בכוחות?" sheet
 // already seen, so existing flows aren't covered by it. Pass `{ welcome: true }` to newContext to
-// get a truly fresh visitor. Same for the keeper-order sheet that opens by itself on the first
+// get a truly fresh visitor. Same for the keeper-order offer (a toast) on the first
 // teams screen: `{ gkIntro: true }` keeps it. And the one-time things on a home screen (the player's
 // first-visit tour, v39, and "עצבו את הקלף שלכם", v36): `{ nudges: true }` keeps them (the organizer's
 // tour only starts from the welcome or help). The after-game review card (v37, "איך שיחקו

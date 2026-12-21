@@ -96,7 +96,6 @@ export function HomeScreen() {
       // Teams already made: he arrived late (in now or wait), like a tick on the list.
       dispatch({ type: 'addPlayer', player: p, present: !state.result });
       if (state.result) setArrived(p);
-      else notify(`${p.name} נוסף כאורח`);
     });
     return null;
   };

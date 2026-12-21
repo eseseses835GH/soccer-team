@@ -539,10 +539,48 @@ export function ScoreMeter({ score, animateKey, onHelp }: { score: number; anima
   );
 }
 
-export function Toast({ message }: { message: string | null }) {
+export interface NotifyOpts {
+  /** One tap on the toast's button (an undo, an offer). */
+  action?: { label: string; run: () => void };
+  ms?: number;
+}
+export interface ToastMsg {
+  text: string;
+  action?: NotifyOpts['action'];
+  n: number;
+  at: number;
+}
+
+/** A small light note at the top, under the bar: never over the main buttons, never looks like one. */
+export function Toast({ toast, onAction }: { toast: ToastMsg | null; onAction: () => void }) {
+  // The last one stays rendered while it fades out, then the box is empty again.
+  const [fading, setFading] = useState<ToastMsg | null>(null);
+  useEffect(() => {
+    if (toast) return setFading(toast);
+    const id = window.setTimeout(() => setFading(null), 260);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+  const t = toast ?? fading;
   return (
-    <div className={`toast ${message ? 'show' : ''}`} role="status" aria-live="polite">
-      {message}
+    <div className={`toast ${toast ? 'show' : ''} ${t?.action ? 'has-action' : ''}`} role="status" aria-live="polite">
+      {t && (
+        <>
+          <span className="toast-text">{t.text}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="toast-action"
+              tabIndex={toast ? 0 : -1}
+              onClick={() => {
+                onAction();
+                t.action?.run();
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

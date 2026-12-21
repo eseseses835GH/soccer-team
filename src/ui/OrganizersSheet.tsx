@@ -153,7 +153,6 @@ export function OrganizersSheet({ onBack, onClose }: { onBack: () => void; onClo
       await remoteApi(await client()).revokeInvite(token);
       setInvites((list) => list.filter((i) => i.token !== token));
       if (token === playerLink) setPlayerLink(null);
-      notify('הקישור בוטל');
     } catch (e) {
       notify(loadState(e) === 'offline' ? 'צריך חיבור לאינטרנט' : 'הביטול לא הצליח');
     } finally {
