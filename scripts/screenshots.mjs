@@ -130,7 +130,7 @@ for (const scheme of ['light', 'dark']) {
   await page.locator('.team').first().locator('.member').nth(1).click();
   await shot('06-swap-selected');
   await page.locator('.team').nth(1).locator('.member').nth(1).click();
-  await page.getByRole('button', { name: /הגיע מאוחר/ }).click();
+  await page.getByRole('button', { name: /מישהו הגיע/ }).click();
   await shot('07-late-sheet');
   await page.getByPlaceholder('שם').fill('אורח');
   await page.getByRole('button', { name: 'המשך' }).click();
@@ -416,7 +416,7 @@ for (const scheme of ['light', 'dark']) {
     await bp.getByRole('button', { name: 'עושים כוחות' }).click();
     await bp.waitForSelector('.team');
     for (let n = 0; n < 2; n++) {
-      await bp.getByRole('button', { name: /הגיע מאוחר/ }).click();
+      await bp.getByRole('button', { name: /מישהו הגיע/ }).click();
       await bp.locator('.pick-list button').first().click();
       await bp.getByRole('button', { name: /^מחכה בצד$/ }).click();
     }
@@ -621,14 +621,14 @@ for (const scheme of ['light', 'dark']) {
     await pg.locator('.borrow').getByRole('button', { name: 'דילוג' }).click();
     await pg.getByRole('button', { name: /לקבוצות/ }).click();
     for (const [name, choice] of [['אלון', /^נכנס עכשיו/], ['ברק', /^מחכה בצד$/]]) {
-      await pg.getByRole('button', { name: /הגיע מאוחר/ }).click();
+      await pg.getByRole('button', { name: /מישהו הגיע/ }).click();
       await pg.getByPlaceholder('שם').fill(name);
       await pg.getByRole('button', { name: 'המשך' }).click();
       await pg.getByRole('button', { name: choice }).click();
       if (await pg.getByRole('button', { name: 'להשאיר ככה' }).isVisible()) await pg.getByRole('button', { name: 'להשאיר ככה' }).click();
     }
     await pg.waitForSelector('.toast.show', { state: 'detached', timeout: 8000 }).catch(() => {});
-    await pg.getByRole('button', { name: /עזב באמצע/ }).click();
+    await pg.getByRole('button', { name: /מישהו עזב/ }).click();
     await lshot('16a-leave-pick');
     const outside = () => pg.getByRole('dialog').locator('.leave-team').filter({ hasNotText: 'על המגרש' }).filter({ hasNotText: 'מחליפים' }).first();
     await outside().locator('.member').first().click();

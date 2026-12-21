@@ -24,6 +24,7 @@ import { eveningOf } from '../state/evening';
 import { Nudges } from './Nudges';
 import { shouldRunPlayerTour, startTour, tourSeen } from './onboarding';
 import { ReviewCard } from './ReviewCard';
+import { placeLabel } from './SwapTeams';
 import { positionOf } from '../card/cardData';
 import { withPhotoChange } from '../photos/style';
 
@@ -358,15 +359,12 @@ export function LiveView({
   me,
   now,
   control,
-  totals,
 }: {
   data: LiveData;
   roster: PublicPlayer[];
   me: string | null;
   now: number;
   control?: ReactNode;
-  /** v20: one strength per team (teams just made, before the evening starts). */
-  totals?: number[];
 }) {
   const name = (id: string) => liveName(data, roster, id);
   const badges = (id: string) => {
@@ -431,16 +429,12 @@ export function LiveView({
         {data.teams.map((team, t) => {
           const l = look(t);
           const waiting = m ? !onPitch.has(t) : t >= 2;
-          const place = m ? (onPitch.has(t) ? 'על המגרש' : m.queue.indexOf(t) >= 0 ? `בתור #${m.queue.indexOf(t) + 1}` : '') : t < 2 ? 'פותחים' : `בתור #${t - 1}`;
+          const place = placeLabel(t, data.teams.length, m);
           return (
             <article key={t} className={`team ${waiting ? 'waiting' : ''}`} style={{ '--team': l.color, '--t': t } as React.CSSProperties} aria-label={l.the}>
               <header>
                 <h2>{l.name}</h2>
-                {(place || totals) && (
-                  <span className="team-sub">
-                    {[place, totals?.[t] !== undefined ? `כוח ${totals[t]}` : ''].filter(Boolean).join(' · ')}
-                  </span>
-                )}
+                {place && <span className="team-sub">{place}</span>}
               </header>
               <ol>
                 {team.ids.map((id) => (

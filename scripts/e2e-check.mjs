@@ -158,7 +158,13 @@ await page.getByRole('button', { name: 'עושים כוחות' }).click(); await
 await page.waitForSelector('.team');
 const dt = Date.now() - t0;
 assert(dt < 1500, `split took ${dt}ms`);
-assert((await page.locator('.team .team-pos').count()) === (await page.locator('.team').count()), 'position line on every team');
+// v44: plain team lines — no "כוח", no position counts; the two playing teams have no line, the waiting ones "ראשונה/שנייה בתור".
+assert(!(await page.locator('.team .team-pos').count()), 'position line still shown');
+assert(JSON.stringify(await page.locator('.team .team-sub').allTextContents()) === '["ראשונה בתור","שנייה בתור"]', `team lines ${await page.locator('.team .team-sub').allTextContents()}`);
+assert(!(await page.getByText(/כוח \d|פותחים|בתור #|משלימים|הנוסחה/).count()), 'jargon on the teams screen');
+assert((await page.locator('.teams .btn-wa, .teams .btn-primary').count()) === 0, 'teams screen: a second primary colour');
+assert(await page.getByText('להחלפה: נוגעים בשחקן ואז במי שמתחלף איתו').isVisible(), 'teams screen: the one hint');
+assert((await page.locator('.teams .hint').count()) === 1, `teams screen: hints ${await page.locator('.teams .hint').allTextContents()}`);
 assert(JSON.stringify(await teamSizes()) === '[5,5,5,5]', `sizes ${await teamSizes()}`);
 assert((await page.locator('.bench .member').count()) === 2, 'two subs');
 
@@ -171,7 +177,7 @@ assert((await snap()) !== before, 're-roll should change teams');
 
 // 6. Late arrival: a third sub → a new short team (3), no reshuffle of the others (v38: no question).
 const beforeLate = await snap();
-await page.getByRole('button', { name: /הגיע מאוחר/ }).click();
+await page.getByRole('button', { name: /מישהו הגיע/ }).click();
 await page.getByPlaceholder('שם').fill('מאחר');
 await page.getByRole('button', { name: 'הוספה' }).click();
 assert((await page.getByRole('dialog').locator('.member.sel').innerText()).includes('מאחר'), 'late: the new one is picked');
@@ -287,6 +293,7 @@ await back();
 await page.getByRole('button', { name: 'הגדרות' }).click();
 // v42: Settings has no backup / data section any more (the server keeps the groups); an old backup file still restores.
 assert(!(await page.locator('summary', { hasText: /^(גיבוי|נתונים)/ }).count()), 'no backup / data sections in Settings');
+assert(!(await page.locator('summary', { hasText: /הנוסחה לחלוקה/ }).count()) && !(await page.getByText(/סף ״מנהיג״/).count()), 'no split-formula section in Settings (v44)');
 assert(!(await page.getByRole('button', { name: /שליחת קישור|הורדת קובץ גיבוי|מחיקת כל הנתונים|טעינת סגל לדוגמה/ }).count()), 'no backup / wipe / sample buttons in Settings');
 const backupFile = `${tmpdir()}/kochot-backup-e2e.json`;
 writeFileSync(backupFile, await page.evaluate(() => {
@@ -472,7 +479,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   await endMatch(pg);
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
   // Two late arrivals together (v38): one fills the short team, the other waits (too few for a team).
-  await pg.getByRole('button', { name: /הגיע מאוחר/ }).click();
+  await pg.getByRole('button', { name: /מישהו הגיע/ }).click();
   for (const name of ['מאחר א', 'מאחר ב']) {
     await pg.getByPlaceholder('שם').fill(name);
     await pg.getByRole('button', { name: 'הוספה' }).click();
@@ -484,7 +491,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   const before = await stored();
   const played = before.match.history[0].sides.flat();
   // Someone from the team outside (it lost and waits) leaves.
-  await pg.getByRole('button', { name: /עזב באמצע/ }).click();
+  await pg.getByRole('button', { name: /מישהו עזב/ }).click();
   const sheet = pg.getByRole('dialog');
   assert((await sheet.locator('h2').innerText()) === 'מי עזב?', 'leave sheet title');
   const outside = sheet.locator('.leave-team').filter({ hasNotText: 'על המגרש' }).filter({ hasNotText: 'מחליפים' }).first();
@@ -566,7 +573,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
   assert(JSON.stringify(await sizes()) === '[3,3]', `3×3 at 4-a-side: ${await sizes()}`);
-  await arrive(/הגיע מאוחר/, /^נכנס$/, 'נכנס לקבוצה 2');
+  await arrive(/מישהו הגיע/, /^נכנס$/, 'נכנס לקבוצה 2');
   assert(JSON.stringify(await sizes()) === '[3,4]', `before kickoff: fills a short team: ${await sizes()}`);
   assert((await pg.locator('.bench .member').count()) === 0, 'before kickoff: nobody on the bench');
   assert((await pg.getByText('הנוכחות או גודל הקבוצה השתנו').count()) === 0, 'late: not flagged as changed');
@@ -589,11 +596,38 @@ writeFileSync(backupFile, await page.evaluate(() => {
   await pg.getByRole('button', { name: /לקבוצות/ }).click();
   assert(JSON.stringify(await sizes()) === '[4,4]', `after the match: ${await sizes()}`);
   assert((await pg.locator('.bench .member').count()) === 1, 'all full: the last one waits on the bench');
-  assert(await pg.getByText('להכנסה: נוגעים במחליף ואז בשחקן שיוצא').isVisible(), 'bench hint');
+  assert(await pg.getByText('להחלפה: נוגעים בשחקן ואז במי שמתחלף איתו').isVisible(), 'swap hint with a bench');
   await pg.locator('.bench .member', { hasText: waiting }).click();
   await pg.locator('.team').first().locator('.member').first().click();
   assert((await pg.locator('.team .name').allInnerTexts()).includes(waiting), 'the waiting sub is swapped in');
   assert(JSON.stringify(await sizes()) === '[4,4]', `swap keeps sizes: ${await sizes()}`);
+  await pg.context().close();
+}
+
+// 11c1. v44: three teams (14 at 5) — the waiting one reads "מחכה · מקבלת שחקן מהמפסידה", nothing else under the names.
+{
+  const pg = await (await browser.newContext({ viewport: { width: 360, height: 740 } })).newPage();
+  pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(base);
+  await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+  await pg.getByRole('button', { name: 'ניקוי' }).click();
+  for (let i = 0; i < 14; i++) await pg.locator('.attend label').nth(i).click();
+  await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '5' }).click();
+  await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
+  await pg.waitForSelector('.team');
+  const lines = await pg.locator('.team .team-sub').allTextContents();
+  assert(JSON.stringify(lines) === '["מחכה · מקבלת שחקן מהמפסידה"]', `3 teams: lines ${JSON.stringify(lines)}`);
+  assert(!(await pg.locator('.team-pos').count()) && !(await pg.getByText(/כוח \d/).count()), '3 teams: strength or position counts shown');
+  assert(await pg.getByRole('button', { name: 'מישהו הגיע?' }).isVisible() && await pg.getByRole('button', { name: 'מישהו עזב?' }).isVisible(), '3 teams: late/left wording');
+  assert((await pg.evaluate(() => document.documentElement.scrollWidth)) <= 360, '3 teams: overflow at 360px');
+  // The swap demo: two chips under the hint until the first real swap on this phone.
+  assert((await pg.locator('.swap-demo .sd-chip').count()) === 2, 'swap demo: not shown on a first visit');
+  await pg.locator('.team').nth(0).locator('.member').first().click();
+  assert(!(await pg.locator('.swap-demo').count()), 'swap demo: still shown while a player is picked');
+  await pg.locator('.team').nth(1).locator('.member').first().click();
+  await pg.reload();
+  await pg.waitForSelector('.team');
+  assert(!(await pg.locator('.swap-demo').count()), 'swap demo: back after a real swap');
   await pg.context().close();
 }
 
@@ -653,7 +687,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: '3' }).click();
   await pg.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(pg);
   await pg.waitForSelector('.team');
-  const first = await wait(/הגיע מאוחר/);
+  const first = await wait(/מישהו הגיע/);
   assert(!(await pg.getByRole('button', { name: 'להוסיף לקבוצה…' }).count()), 'bench add: not offered until a sub is tapped');
   await pg.locator('.bench .member', { hasText: first }).click();
   await pg.getByRole('button', { name: 'להוסיף לקבוצה…' }).click();
@@ -666,8 +700,8 @@ writeFileSync(backupFile, await page.evaluate(() => {
   const firstId = s1.players.find((p) => p.name === first).id;
   assert(s1.result.gkOrder[0].at(-1) === firstId, 'bench add: last in the keeper order');
   // A sub who leaves: removed, one toast, no suggestion.
-  const sub = await wait(/הגיע מאוחר/);
-  await pg.getByRole('button', { name: /עזב באמצע/ }).click();
+  const sub = await wait(/מישהו הגיע/);
+  await pg.getByRole('button', { name: /מישהו עזב/ }).click();
   const sheet = pg.getByRole('dialog');
   await sheet.locator('.leave-team', { hasText: 'מחליפים' }).locator('.member', { hasText: sub }).click();
   await sheet.getByRole('button', { name: 'עזב', exact: true }).click();
@@ -677,7 +711,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   assert((await pg.locator('.bench .member').count()) === 0, 'leave: the sub is gone');
   assert(JSON.stringify(await sizes()) === '[4,3]', `leave: teams untouched by a sub leaving, got ${await sizes()}`);
   // Mid-match, someone on the pitch leaves with a sub waiting: the sub comes in now.
-  const sub2 = await wait(/הגיע מאוחר/);
+  const sub2 = await wait(/מישהו הגיע/);
   await pg.getByRole('button', { name: /התחלת משחק/ }).click();
   await pg.getByRole('button', { name: 'התחלה' }).click();
   await pg.getByRole('button', { name: 'מישהו עזב?' }).click();
@@ -1306,7 +1340,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await lp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await lp.getByRole('button', { name: 'עושים כוחות' }).click(); await teamsLogin(lp);
   await lp.waitForSelector('.team');
-  await lp.getByRole('button', { name: /עזב באמצע/ }).click();
+  await lp.getByRole('button', { name: /מישהו עזב/ }).click();
   const sheet = lp.getByRole('dialog');
   const teams = sheet.locator('.leave-team').filter({ hasNotText: 'מחליפים' });
   const a = (await teams.nth(0).locator('.member').first().innerText()).trim();
@@ -1321,7 +1355,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(!tonight.includes(idOf(a)) && !tonight.includes(idOf(b)), `leave many: ${a} and ${b} still on the teams`);
   assert(!s1.presentIds.includes(idOf(a)) && !s1.presentIds.includes(idOf(b)), 'leave many: still in tonight’s attendance');
   assert((await lp.getByText('הנוכחות או גודל הקבוצה השתנו').count()) === 0, 'leave many: flagged as changed since the split');
-  await lp.getByRole('button', { name: /הגיע מאוחר/ }).click();
+  await lp.getByRole('button', { name: /מישהו הגיע/ }).click();
   await lp.getByRole('dialog').locator('.late-picks .member', { hasText: a }).click();
   await lp.getByRole('button', { name: /^נכנס$/ }).click();
   if (await lp.getByRole('button', { name: 'להשאיר ככה' }).count()) await lp.getByRole('button', { name: 'להשאיר ככה' }).click();
@@ -1491,7 +1525,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await lp.waitForSelector('.team');
   const kept = await lp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.length);
   assert(kept === 6, `gate: an old phone keeps its ${kept} players`);
-  await lp.getByRole('button', { name: /הגיע מאוחר/ }).click();
+  await lp.getByRole('button', { name: /מישהו הגיע/ }).click();
   await lp.getByPlaceholder('שם').fill('אורח');
   await lp.getByRole('button', { name: 'הוספה' }).click();
   assert(await lp.getByRole('dialog', { name: 'מי הגיע?' }).locator('.member.sel', { hasText: 'אורח' }).isVisible(), 'gate: the late arrival is picked');
@@ -2779,9 +2813,9 @@ if (SB_URL) {
   assert(db.splits[0].req.present.length === 10 && db.splits[0].req.teamSize === 5, `player evening: request ${JSON.stringify(db.splits[0].req)}`);
   const reply = db.splits[0].body;
   assert(!/attrs|overall|levelVotes|cards|weights|"name"/.test(JSON.stringify(reply)), 'player evening: the reply carries ratings or player data');
-  const subs = await np.locator('.team .team-sub').allTextContents();
-  assert(subs.length === 2 && subs.every((t, i) => t.includes(`כוח ${reply.totals[i]}`)), `player evening: totals ${JSON.stringify(subs)} vs ${reply.totals}`);
-  // The totals are the levels the server knows (every attribute = level in the mock doc).
+  // v44: no team strength on screen (and two playing teams need no line).
+  assert(!(await np.locator('.team .team-sub').count()), `player evening: team lines ${await np.locator('.team .team-sub').allTextContents()}`);
+  // The reply's totals are still the levels the server knows (every attribute = level in the mock doc).
   const sum = (t) => reply.playerIds.reduce((a, id, i) => a + (reply.assignment[i] === t ? LEVELS[Number(id.slice(1)) - 1] : 0), 0);
   assert(reply.totals[0] === sum(0) && reply.totals[1] === sum(1), `player evening: totals ${reply.totals} ≠ ${sum(0)},${sum(1)}`);
   // No number next to any player, no level on the page or in the phone's storage.
@@ -2809,9 +2843,7 @@ if (SB_URL) {
   await waitFor(() => db.splits.length === 2, 're-roll did not ask the server');
   assert(db.splits[1].req.seed === reply.seed && db.splits[1].req.shown?.length === 1, `player evening: re-roll request ${JSON.stringify(db.splits[1].req)}`);
   await np.waitForTimeout(300);
-  const reply2 = db.splits[1].body;
-  const subs2 = await np.locator('.team .team-sub').allTextContents();
-  assert(subs2.every((t, i) => t.includes(`כוח ${reply2.totals[i]}`)), `player evening: totals after re-roll ${JSON.stringify(subs2)}`);
+  assert(!(await np.getByText(/כוח \d/).count()), 'player evening: totals after re-roll');
   // Start: he runs it.
   await np.getByRole('button', { name: 'התחלת משחק' }).click();
   await np.locator('.clock-ctrl').waitFor({ timeout: 5000 }).catch(() => errors.push('player evening: no match controls'));
@@ -2991,7 +3023,7 @@ if (SB_URL) {
   const ev0 = db.evals[0];
   assert(ev0.status === 200 && ev0.req.mode === 'evaluate' && ev0.req.assignment.join() === split.assignment.join() && !('present' in ev0.req), `player swap: first evaluate ${JSON.stringify(ev0.req)}`);
   assert(JSON.stringify(Object.keys(ev0.body)) === '["score"]', `player swap: evaluate reply ${JSON.stringify(ev0.body)}`);
-  assert((await totalsShown()).join() === split.totals.join(), `player swap: totals of the server's split ${await totalsShown()} vs ${split.totals}`);
+  assert(!(await wp.locator('.team .team-sub', { hasText: 'כוח' }).count()), `player swap: totals shown ${await totalsShown()}`);
   await wp.waitForTimeout(200);
   assert((await shownScore()) === ev0.body.score, `player swap: score ${await shownScore()} vs ${ev0.body.score}`);
   // Swap the first player of each team.

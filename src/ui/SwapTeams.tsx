@@ -4,29 +4,50 @@
 // score and totals come from the split-teams function (`useServerScore`).
 import { useEffect, useState, type ReactNode } from 'react';
 import { teamLook, type GameResult, type Player, type Settings } from '../state/model';
-import { FIELD_POSITIONS } from '../state/positions';
 import { Avatar } from '../photos/Avatar';
 import { splitApi, type EvaluateReply } from '../sync/splitRemote';
 import { useSync } from '../sync/SyncProvider';
 import { useUi } from './App';
 import { CardBadges, ScoreMeter, Sheet } from './components';
 import { useGroups, useStore } from '../state/store';
+import { loadJSON, saveJSON } from '../state/storage';
 
 export type Sel = { kind: 'team'; i: number } | { kind: 'sub'; id: string } | null;
 
-/** "🛡️2 🔄1 ⚡2": how many of a team's players are strong in each field position (a player can count twice). */
-function PositionLine({ members }: { members: Player[] }) {
-  const counts = FIELD_POSITIONS.map((x) => ({ ...x, n: members.filter((p) => p.positions?.includes(x.id)).length }));
+/** v44: a tiny looping demo under the hint until the first real swap on this phone. */
+const SWAP_SEEN_KEY = 'kochot:swap-seen';
+
+function SwapDemo({ a, b }: { a: { name: string; color: string }; b: { name: string; color: string } }) {
   return (
-    <span className="team-pos" aria-label={counts.map((c) => `${c.name} ${c.n}`).join(', ')}>
-      {counts.map((c) => (
-        <span key={c.id} aria-hidden="true" className={c.n ? '' : 'none'}>
-          {c.emoji}
-          {c.n}
-        </span>
-      ))}
-    </span>
+    <div className="swap-demo" aria-hidden="true">
+      <span className="sd-chip sd-a" style={{ '--team': a.color } as React.CSSProperties}>
+        {a.name}
+      </span>
+      <span className="sd-swap">⇄</span>
+      <span className="sd-chip sd-b" style={{ '--team': b.color } as React.CSSProperties}>
+        {b.name}
+      </span>
+    </div>
   );
+}
+
+const ORDINAL = ['ראשונה', 'שנייה', 'שלישית', 'רביעית', 'חמישית', 'שישית'];
+/**
+ * v44: the line under a waiting team's name, in plain words. One team waiting: "מחכה"; more:
+ * their order ("ראשונה בתור"). Teams on the pitch get no line.
+ */
+export function waitLabel(n: number, waiting: number): string {
+  return waiting <= 1 ? 'מחכה' : `${ORDINAL[n] ?? n + 1} בתור`;
+}
+
+/** A short team takes the missing ones from the losing team (words only: "+1" flips in RTL). */
+const borrowLabel = (n: number) => (n === 1 ? 'מקבלת שחקן מהמפסידה' : `מקבלת ${n} מהמפסידה`);
+
+/** Before the evening: the first two play, the rest wait in order. During it: whoever is in the queue. */
+export function placeLabel(t: number, k: number, m?: { onPitch: number[]; queue: number[] } | null): string {
+  if (!m) return t < 2 ? '' : waitLabel(t - 2, k - 2);
+  const q = m.queue.indexOf(t);
+  return m.onPitch.includes(t) || q < 0 ? '' : waitLabel(q, m.queue.length);
 }
 
 export function SwapTeams({
@@ -37,7 +58,6 @@ export function SwapTeams({
   setSel,
   onSwap,
   onSwapSub,
-  totals,
   place,
   afterGrid,
   benchExtra,
@@ -50,9 +70,7 @@ export function SwapTeams({
   setSel(s: Sel): void;
   onSwap(i: number, j: number): void;
   onSwapSub(subId: string, i: number): void;
-  /** One strength per team ("· כוח 31"); null = not known (a player's phone offline / waiting). */
-  totals?: number[] | null;
-  /** The line under a team's name (default: "פותחים" / "בתור #n"). */
+  /** The line under a team's name (default: `placeLabel` before the evening). */
   place?(t: number): string;
   afterGrid?: ReactNode;
   benchExtra?: ReactNode;
@@ -65,22 +83,31 @@ export function SwapTeams({
   r.assignment.forEach((t) => counts[t]++);
   const indexOf = new Map(r.playerIds.map((id, i) => [id, i]));
   const nameOf = (id: string) => byId.get(id)?.name ?? '?';
-  const onTeams = r.playerIds.map((id) => byId.get(id));
-  // Only when someone in the split has a field position; otherwise the line would be all zeros.
-  const showPositions = onTeams.some((p) => p?.positions?.length);
   const rotate = settings.gkMode === 'rotate';
+  const [demo, setDemo] = useState(() => !loadJSON<boolean>(SWAP_SEEN_KEY));
+  const swapped = () => {
+    if (!demo) return;
+    saveJSON(SWAP_SEEN_KEY, true);
+    setDemo(false);
+  };
+  const firstOf = (t: number) => {
+    const id = r.playerIds.find((_, i) => r.assignment[i] === t);
+    return { name: (id ? nameOf(id) : '').split(' ')[0], color: teamLook(settings, t).color };
+  };
 
   const tapMember = (i: number) => {
     if (sel?.kind === 'sub') {
       const a = nameOf(sel.id);
       onSwapSub(sel.id, i);
       setSel(null);
+      swapped();
       return notify(`${a} נכנס במקום ${nameOf(r.playerIds[i])}`);
     }
     if (!sel) return setSel({ kind: 'team', i });
     if (sel.i === i) return setSel(null);
     if (r.assignment[sel.i] === r.assignment[i]) return setSel({ kind: 'team', i });
     onSwap(sel.i, i);
+    swapped();
     notify(`${nameOf(r.playerIds[sel.i])} ⇄ ${nameOf(r.playerIds[i])}`);
     setSel(null);
   };
@@ -89,6 +116,7 @@ export function SwapTeams({
       const out = nameOf(r.playerIds[sel.i]);
       onSwapSub(id, sel.i);
       setSel(null);
+      swapped();
       return notify(`${nameOf(id)} נכנס במקום ${out}`);
     }
     setSel(sel?.kind === 'sub' && sel.id === id ? null : { kind: 'sub', id });
@@ -98,11 +126,14 @@ export function SwapTeams({
     <>
       <p className="hint center" aria-live="polite">
         {sel === null
-          ? 'רוצים לשנות? נוגעים בשחקן ואז בשחקן מקבוצה אחרת'
+          ? r.subIds.length
+            ? 'להחלפה: נוגעים בשחקן ואז במי שמתחלף איתו'
+            : 'להחלפה: נוגעים בשחקן ואז בשחקן מקבוצה אחרת'
           : sel.kind === 'team'
             ? `${nameOf(r.playerIds[sel.i])} נבחר · עכשיו שחקן מקבוצה אחרת`
             : `${nameOf(sel.id)} נבחר · במקום מי הוא נכנס?`}
       </p>
+      {demo && sel === null && k >= 2 && <SwapDemo a={firstOf(0)} b={firstOf(1)} />}
 
       <div className="team-grid" key={animKey}>
         {Array.from({ length: k }, (_, t) => {
@@ -113,17 +144,12 @@ export function SwapTeams({
             : (r.gkOrder[t]?.length ? r.gkOrder[t] : r.playerIds.filter((_, i) => r.assignment[i] === t)).filter((id) => r.assignment[indexOf.get(id) ?? -1] === t);
           // With a queue, any short team (the one outside, or one that lost a player) borrows from the loser.
           const short = counts[t] < r.teamSize && k > 2;
-          const where = place ? place(t) : t < 2 ? 'פותחים' : `בתור #${t - 1}`;
+          const sub = [place ? place(t) : placeLabel(t, k), short ? borrowLabel(r.teamSize - counts[t]) : ''].filter(Boolean).join(' · ');
           return (
             <article key={t} className={`team ${t >= 2 ? 'waiting' : ''}`} style={{ '--team': look.color, '--t': t } as React.CSSProperties} aria-label={look.the}>
               <header>
                 <h2>{look.name}</h2>
-                <span className="team-sub">
-                  {where}
-                  {short && ` · משלימים ${r.teamSize - counts[t]}`}
-                  {totals && totals[t] !== undefined && ` · כוח ${totals[t]}`}
-                </span>
-                {showPositions && <PositionLine members={order.map((id) => byId.get(id)!).filter(Boolean)} />}
+                {sub && <span className="team-sub">{sub}</span>}
               </header>
               <ol>
                 {order.map((id, slot) => {
@@ -163,7 +189,6 @@ export function SwapTeams({
               {nameOf(id)}
             </button>
           ))}
-          {sel === null && <p className="hint small bench-hint">להכנסה: נוגעים במחליף ואז בשחקן שיוצא</p>}
           {sel?.kind === 'sub' && benchExtra}
         </div>
       )}
@@ -215,7 +240,6 @@ export function RunnerTeamsSheet({ onClose }: { onClose(): void }) {
   const score = useServerScore(gid, r);
   const m = state.match;
   if (!r) return null;
-  const place = (t: number) => (!m ? (t < 2 ? 'פותחים' : `בתור #${t - 1}`) : m.onPitch.includes(t) ? 'על המגרש' : m.queue.indexOf(t) >= 0 ? `בתור #${m.queue.indexOf(t) + 1}` : '');
   return (
     <Sheet title="עריכת קבוצות" onClose={onClose}>
       {score !== null && <ScoreMeter score={score} />}
@@ -227,7 +251,7 @@ export function RunnerTeamsSheet({ onClose }: { onClose(): void }) {
         setSel={setSel}
         onSwap={(i, j) => dispatch({ type: 'swap', i, j })}
         onSwapSub={(subId, i) => dispatch({ type: 'swapSub', subId, i })}
-        place={place}
+        place={(t) => placeLabel(t, r.numTeams, m)}
       />
       <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
         סיום

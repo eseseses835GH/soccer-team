@@ -1109,17 +1109,6 @@ input[type='range']::-moz-range-thumb {
   color: var(--ink-3);
   font-size: 0.8rem;
 }
-.team-pos {
-  display: flex;
-  gap: 8px;
-  margin-block-start: 2px;
-  color: var(--ink-3);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-.team-pos .none {
-  opacity: 0.45;
-}
 .team ol {
   list-style: none;
   margin: 0;
@@ -4246,4 +4235,68 @@ thead th {
   position: sticky;
   inset-block-end: 0;
   box-shadow: 0 0 0 8px var(--bg);
+}
+
+/* ---------- v44: swap demo under the teams hint (until the first real swap) ---------- */
+.swap-demo {
+  --sd-w: 84px;
+  --sd-gap: 10px;
+  --sd-move: calc(var(--sd-w) + 2 * var(--sd-gap) + 1.2em);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sd-gap);
+  margin: 2px 0 14px;
+  font-size: 0.85rem;
+}
+.sd-chip {
+  position: relative;
+  inline-size: var(--sd-w);
+  padding: 6px 8px 5px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 3px 0 var(--team), 0 1px 3px rgb(0 0 0 / 0.14);
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sd-swap {
+  inline-size: 1.2em;
+  text-align: center;
+  color: var(--ink-3);
+  animation: sd-arrow 4s infinite;
+}
+.sd-a {
+  animation: sd-a 4s infinite;
+}
+.sd-b {
+  animation: sd-b 4s infinite;
+}
+/* RTL: the first chip is on the right and moves left. */
+@keyframes sd-a {
+  0%, 12% { transform: none; background: var(--surface); color: var(--ink); opacity: 1; }
+  16%, 55% { transform: none; background: var(--ink); color: var(--bg); }
+  72%, 88% { transform: translateX(calc(-1 * var(--sd-move))); background: var(--surface); color: var(--ink); opacity: 1; }
+  95% { transform: translateX(calc(-1 * var(--sd-move))); opacity: 0; }
+  96% { transform: none; opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sd-b {
+  0%, 34% { transform: none; background: var(--surface); color: var(--ink); opacity: 1; }
+  38%, 55% { transform: none; background: var(--ink); color: var(--bg); }
+  72%, 88% { transform: translateX(var(--sd-move)); background: var(--surface); color: var(--ink); opacity: 1; }
+  95% { transform: translateX(var(--sd-move)); opacity: 0; }
+  96% { transform: none; opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sd-arrow {
+  0%, 55% { opacity: 0.35; }
+  62%, 72% { opacity: 1; color: var(--accent); }
+  88%, 100% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-a, .sd-b, .sd-swap { animation: none; }
 }
