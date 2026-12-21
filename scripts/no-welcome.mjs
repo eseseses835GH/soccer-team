@@ -3,12 +3,12 @@
 // get a truly fresh visitor. Same for the keeper-order offer (a toast) on the first
 // teams screen: `{ gkIntro: true }` keeps it. And the one-time things on a home screen (the player's
 // first-visit tour, v39, and "עצבו את הקלף שלכם", v36): `{ nudges: true }` keeps them (the organizer's
-// tour only starts from the welcome or help). The after-game review card (v37, "איך שיחקו
+// tour only starts from the welcome or help). "מעט דירוגים" before a split (v44): `{ fewRatings: true }` keeps it. The after-game review card (v37, "איך שיחקו
 // הערב?") reads as put off for every evening unless `{ reviews: true }`.
 export function quietWelcome(browser) {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (opts = {}) => {
-    const { welcome, gkIntro, nudges, reviews, ...rest } = opts;
+    const { welcome, gkIntro, nudges, reviews, fewRatings, ...rest } = opts;
     const ctx = await newContext(rest);
     if (!welcome)
       await ctx.addInitScript(() => {
@@ -36,6 +36,15 @@ export function quietWelcome(browser) {
             const v = get.call(this, k);
             return v === null && typeof k === 'string' && k.startsWith('kochot:card-invite:') ? 'true' : v;
           };
+        } catch {
+          /* ignore */
+        }
+      });
+    // "מעט דירוגים" before a split (v44): asked already in this session unless `{ fewRatings: true }`.
+    if (!fewRatings)
+      await ctx.addInitScript(() => {
+        try {
+          sessionStorage.setItem('kochot:few-ratings-asked', 'true');
         } catch {
           /* ignore */
         }

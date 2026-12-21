@@ -79,13 +79,15 @@ const SyncCtx = createContext<SyncApi | null>(null);
 export const PENDING_JOIN = 'kochot:pendingJoin';
 export { JOIN_HASH };
 
-const pendingJoin = () => {
+/** An invite opened on this phone and still waiting for a login (the raw token, not JSON). */
+export const hasPendingJoin = () => {
   try {
     return !!localStorage.getItem(PENDING_JOIN);
   } catch {
     return false;
   }
 };
+const pendingJoin = hasPendingJoin;
 
 const errCode = (e: unknown) => (e instanceof SyncError ? e.code : typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'other');
 
@@ -216,7 +218,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
     })();
     if (hasStoredAuth() || hasArrival() || pending) {
-      ensureClient().catch(() => setSession(null));
+      ensureClient()
+        .then(() => {
+          // An invite waited for a login that reloaded the page (Android killed the tab while the
+          // mail app was open): its login sheet again, as when the link was opened.
+          if (pending && !sessionRef.current && pendingJoin()) {
+            thenQueue.clear();
+            afterLogin.current = 'join';
+            setLoginReason('join');
+          }
+        })
+        .catch(() => setSession(null));
     } else {
       setSession(null);
     }
@@ -518,6 +530,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         ensureClient().catch(() => say('אין חיבור לאינטרנט'));
       },
       closeLogin() {
+        // Closing the invite's login gives up on it (it would come back on every load).
+        if (afterLogin.current === 'join')
+          try {
+            localStorage.removeItem(PENDING_JOIN);
+          } catch {
+            /* ignore */
+          }
         thenQueue.clear();
         afterLogin.current = null;
         setLoginReason(null);
