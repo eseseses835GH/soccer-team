@@ -3204,6 +3204,42 @@ thead th {
 .quick-rate .pos-picker .card-chips {
   justify-content: center;
 }
+/* The camera circle beside the name (a snapshot of the player; his photo once there is one). */
+.rate-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.rate-head .rate-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.snap-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  padding: 0;
+  border: 1.5px dashed var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  overflow: hidden;
+}
+.snap-btn.has {
+  border: 2px solid var(--accent);
+}
+.snap-btn .avatar {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.snap-btn:disabled {
+  cursor: progress;
+}
 .rate-nav {
   display: flex;
   align-items: center;

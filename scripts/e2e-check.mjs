@@ -2334,6 +2334,73 @@ if (SB_URL) {
   await kc.close();
 }
 
+// 20b2. v44: a snapshot in the quick rating. A fresh phone pastes 6 → the camera circle beside the name
+// takes a picture (a file here) → the photo is in the circle at once, also after going back → home: the
+// snapped player's photo in the attendance list, initials for the rest (a local group) → after a reload
+// still there → "עושים כוחות" → login → the group goes up, then the photo: <pid>.webp + set_player_photo.
+{
+  const nc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true });
+  const ncloud = cloudServer();
+  await cloudRoutes(nc, ncloud);
+  const np = await nc.newPage();
+  np.on('pageerror', (e) => errors.push(`snap: ${e.message}`));
+  await np.goto(base);
+  await np.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).getByRole('button', { name: 'דילוג' }).click();
+  const paste = np.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+  await paste.getByLabel('השמות').fill('אלי\nדני\nיוסי\nנועם\nליאור\nעומר');
+  await paste.getByRole('button', { name: 'הוספה (6)' }).click();
+  const rate = np.getByRole('dialog', { name: 'בוא נדרג אותם' });
+  await rate.waitFor({ timeout: 5000 }).catch(() => errors.push('snap: no rating'));
+  const snapBtn = rate.getByRole('button', { name: 'צילום של אלי' });
+  assert(await snapBtn.isVisible(), 'snap: a camera circle beside the name');
+  assert((await rate.locator('.snap-btn input[type=file]').getAttribute('capture')) === 'environment', 'snap: opens the back camera');
+  const png = await np.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 600;
+    c.height = 800;
+    const x = c.getContext('2d');
+    x.fillStyle = '#c33';
+    x.fillRect(0, 0, 600, 800);
+    x.fillStyle = '#fc6';
+    x.beginPath();
+    x.arc(300, 300, 140, 0, 7);
+    x.fill();
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await rate.locator('.snap-btn input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await rate.locator('.snap-btn.has img').waitFor({ timeout: 5000 }).catch(() => errors.push('snap: no photo in the circle'));
+  assert(await rate.getByRole('button', { name: 'צילום מחדש של אלי' }).isVisible(), 'snap: tap again to retake');
+  const snaps = await np.evaluate(() => JSON.parse(localStorage.getItem('kochot:snaps') ?? '{}'));
+  assert(Object.keys(snaps).length === 1, `snap: one snapshot kept on the phone ${JSON.stringify(snaps)}`);
+  if (process.env.SNAP_SHOTS) await np.waitForTimeout(300).then(() => np.screenshot({ path: `${process.env.SNAP_SHOTS}/rate-photo-light.png` }));
+  await rate.getByRole('button', { name: 'הבא' }).click();
+  assert(await rate.getByRole('button', { name: 'צילום של דני' }).isVisible(), 'snap: the next player has an empty circle');
+  if (process.env.SNAP_SHOTS) await np.waitForTimeout(300).then(() => np.screenshot({ path: `${process.env.SNAP_SHOTS}/rate-empty-light.png` }));
+  await rate.getByRole('button', { name: 'חזרה' }).click();
+  assert(await rate.locator('.snap-btn.has img').isVisible(), 'snap: back on אלי his photo is there');
+  await rate.getByRole('button', { name: 'סיום' }).last().click();
+  await np.locator('ul.attend').waitFor();
+  const avatars = async () =>
+    np.locator('ul.attend li').evaluateAll((ls) => ls.map((l) => [l.textContent.trim(), l.querySelector('img.p-avatar') ? 'img' : l.querySelector('.avatar-letter') ? 'letter' : '-']));
+  const a1 = await avatars();
+  assert(a1.some(([t, k]) => t.includes('אלי') && k === 'img') && a1.filter(([, k]) => k === 'letter').length === 5, `snap: attendance avatars ${JSON.stringify(a1)}`);
+  await np.reload();
+  await np.locator('ul.attend img.p-avatar').first().waitFor({ timeout: 5000 }).catch(() => errors.push('snap: the photo is gone after a reload'));
+  if (process.env.SNAP_SHOTS) await np.screenshot({ path: `${process.env.SNAP_SHOTS}/home-photos-light.png` });
+  await np.getByRole('button', { name: 'עושים כוחות' }).click();
+  await loginInSheet(np);
+  await np.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push('snap: no teams after logging in'));
+  for (let i = 0; i < 60 && !ncloud.calls.some((c) => c.rpc === 'set_player_photo'); i++) await np.waitForTimeout(100);
+  const up = ncloud.calls.filter((c) => c.storage === 'POST' || c.storage === 'PUT');
+  const set = ncloud.calls.filter((c) => c.rpc === 'set_player_photo');
+  const eli = [...ncloud.groups.values()][0]?.data?.players?.find((p) => p.name === 'אלי');
+  assert(up.length === 1 && eli && up[0].path.endsWith(`/${eli.id}.webp`), `snap: uploaded ${JSON.stringify(up)}`);
+  assert(set.length === 1 && set[0].body.p_player_id === eli?.id && set[0].body.p_version === Object.values(snaps)[0], `snap: set_player_photo ${JSON.stringify(set)}`);
+  assert((await np.evaluate(() => localStorage.getItem('kochot:snaps'))) === '{}', 'snap: nothing left waiting');
+  if (process.env.SNAP_SHOTS) await np.screenshot({ path: `${process.env.SNAP_SHOTS}/teams-photos-light.png` });
+  await nc.close();
+}
+
 // 20a. v39: the tour across the screens. A fresh organizer → "סיור קצר" → a demo group with the sample
 // squad: home (list, size, split) → teams (the tour makes them: score, a player) → match → home (top bar).
 // "הבנתי" wakes up after a moment; taps outside do nothing. "יאללה, מתחילים" → his own empty group,

@@ -11,6 +11,8 @@ import { useGroups, useStore } from '../state/store';
 import { fromNames, isWhatsAppChat, nameKey, parseWhatsAppChat, pickNames, readFileText, takeShared, type PickedNames } from '../state/whatsapp';
 import { downloadText } from '../share';
 import { usePlayerVotes } from '../sync/OrganizerSync';
+import { usePlayerPhoto, useLocalPhotos } from '../photos/Avatar';
+import { isSnap, photoVersion, saveSnap } from '../photos/photos';
 import { useVoterId } from '../sync/SyncProvider';
 import { useUi } from './App';
 import { CardBadges, CardPicker, LevelPicker, PositionBadges, PositionPicker, Sheet, levelText } from './components';
@@ -264,6 +266,52 @@ export function QuickRate({ round, onRound, onClose, title = 'דירוג מהי�
   );
 }
 
+/**
+ * The camera circle beside the name: snap his photo (the phone's back camera; a file on a computer).
+ * His photo shows in it once there is one; a snapshot from this phone can be taken again, a photo
+ * from the roster (his own card, or an organizer's) is only shown.
+ */
+function SnapButton({ player }: { player: Player }) {
+  const { current } = useGroups();
+  const { notify } = useUi();
+  useLocalPhotos();
+  const url = usePlayerPhoto(player);
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const has = !!photoVersion(current.id, player.id, player.photo);
+  const fixed = has && !isSnap(current.id, player.id, player.photo);
+  const pic = url ? <img className="avatar" src={url} alt="" width={56} height={56} /> : <Icon name="camera" size={24} />;
+  if (fixed) return url ? <span className="snap-btn has">{pic}</span> : null;
+  const take = async (f: File) => {
+    setBusy(true);
+    try {
+      const { snapPhoto } = await import('../photos/snap');
+      await saveSnap(current.id, player.id, await snapPhoto(f));
+    } catch {
+      notify('לא הצלחתי לקרוא את התמונה');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className={`snap-btn ${url ? 'has' : ''}`} aria-label={url ? `צילום מחדש של ${player.name}` : `צילום של ${player.name}`} disabled={busy} onClick={() => ref.current?.click()}>
+      {busy ? <span className="g-spin" aria-hidden="true" /> : pic}
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void take(f);
+          e.target.value = '';
+        }}
+      />
+    </button>
+  );
+}
+
 /** One player's step; it opens with what's already saved for him, so going back shows (and changes) it. */
 function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onRound: (r: Round) => void; onClose: () => void }) {
   const { state, dispatch } = useStore();
@@ -285,7 +333,10 @@ function RateStep({ p, round, onRound, onClose }: { p: Player; round: Round; onR
 
   return (
     <div className="rate quick-rate">
-      <h3 className="rate-name">{p.name}</h3>
+      <div className="rate-head">
+        <SnapButton player={p} />
+        <h3 className="rate-name">{p.name}</h3>
+      </div>
       <LevelPicker value={level} onChange={setLevel} label={`רמה של ${p.name}`} />
       <PositionPicker
         canGK={gk}
