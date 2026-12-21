@@ -32,6 +32,7 @@ import { ViewerScreen } from './LiveControl';
 import { SettingsScreen } from './SettingsScreen';
 import { TeamsScreen } from './TeamsScreen';
 import { CardViewer } from '../card/CardViewer';
+import { SnapUpload } from '../photos/SnapUpload';
 import { CardsButton } from '../card/CardsButton';
 import { findTargets, markTourSeen, onTourStart, ORG_STEPS, PLAYER_STEPS, takePendingTour, type TourKind, type TourStep } from './onboarding';
 import type { TourEnd } from './Tour';
@@ -357,6 +358,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
   return (
     <UiCtx.Provider value={{ go, notify }}>
       <CardViewer notify={notify}>
+      <SnapUpload />
       <header className={`topbar ${safeRoute === 'home' ? 'is-home' : ''}`}>
         {safeRoute === 'home' ? (
           <>

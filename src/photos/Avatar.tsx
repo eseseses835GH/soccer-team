@@ -3,7 +3,7 @@ import { createContext, lazy, Suspense, useContext, useEffect, useState, useSync
 import type { CardPosition } from '../card/style';
 import { initialOf } from '../state/me';
 import { useGroups } from '../state/store';
-import { photoUrl, photoVersion, removePlayerPhoto, subscribePhotos, type CardStyle, type PhotoChange } from './photos';
+import { pendingSnaps, photoUrl, photoVersion, removePlayerPhoto, subscribePhotos, type CardStyle, type PhotoChange } from './photos';
 import { SyncError } from '../sync/supabase';
 
 const CardMakerSheet = lazy(() => import('../card/CardMakerSheet'));
@@ -56,7 +56,8 @@ export function Avatar({
   const { current } = useGroups();
   const url = usePlayerPhoto(player, groupId);
   const openCard = useContext(OpenCardCtx);
-  if (!current.synced && !always && !url) return null;
+  // A local group shows photos only when the quick rating took some (then initials for the rest).
+  if (!current.synced && !always && !url && !Object.keys(pendingSnaps(groupId ?? current.id)).length) return null;
   const style = { inlineSize: size, blockSize: size, fontSize: size * 0.45 };
   const pic = url ? (
     <img className="avatar p-avatar" src={url} alt="" width={size} height={size} style={style} decoding="async" />

@@ -9,7 +9,7 @@ import { fail, getClient } from '../sync/supabase';
 export const PHOTO_BUCKET = 'player-photos';
 
 export * from './style';
-import { cutoutPath, newPhotoVersion, photoPath, sanitizeCard, type CardStyle } from './style';
+import { cutoutPath, newPhotoVersion, photoPath, sanitizeCard, sanitizePhoto, type CardStyle } from './style';
 
 // ---------- changes made on this phone, shown at once (before the roster brings them) ----------
 
@@ -26,8 +26,100 @@ export function subscribePhotos(f: Listener): () => void {
 /** The version to show: one set on this phone wins over the roster's until the roster has it too. */
 export function photoVersion(gid: string, pid: string, fromRoster: string | undefined): string | undefined {
   const v = localVersions.get(key(gid, pid));
-  if (v === undefined) return fromRoster;
+  if (v === undefined) return fromRoster ?? snaps()[key(gid, pid)];
   return v || undefined;
+}
+
+// ---------- quick snapshots (the organizer's camera in the quick rating) ----------
+// Kept on this phone (the file in Cache Storage under the same key a downloaded photo gets, the
+// version in `kochot:snaps`) until the group is in the cloud; then `uploadSnaps` puts each one in
+// the bucket like a card photo. A photo already on the roster (the player's own card, or one an
+// organizer made) always wins: the snapshot only fills a missing photo and is dropped otherwise.
+
+const SNAPS = 'kochot:snaps';
+let snapCache: Record<string, string> | null = null;
+function snaps(): Record<string, string> {
+  if (snapCache) return snapCache;
+  try {
+    const raw = JSON.parse(localStorage.getItem(SNAPS) ?? '{}') as unknown;
+    snapCache = {};
+    if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw)) if (sanitizePhoto(v)) snapCache[k] = v as string;
+  } catch {
+    snapCache = {};
+  }
+  return snapCache;
+}
+function setSnaps(next: Record<string, string>) {
+  snapCache = next;
+  try {
+    localStorage.setItem(SNAPS, JSON.stringify(next));
+  } catch {
+    /* full: memory only */
+  }
+  for (const f of listeners) f();
+}
+/** Snapshots of this group still waiting for the cloud (pid → version). */
+export function pendingSnaps(gid: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(snaps())) if (k.startsWith(`${gid}/`)) out[k.slice(gid.length + 1)] = v;
+  return out;
+}
+/** True when the photo shown for him is a snapshot from this phone (so it can be taken again). */
+export const isSnap = (gid: string, pid: string, fromRoster: string | undefined) =>
+  !fromRoster && localVersions.get(key(gid, pid)) === undefined && !!snaps()[key(gid, pid)];
+
+/** Keep a snapshot on this phone (shown at once; `uploadSnaps` sends it when the group is in the cloud). */
+export async function saveSnap(gid: string, pid: string, blob: Blob): Promise<string> {
+  let v = newPhotoVersion();
+  if (snaps()[key(gid, pid)] === v) v = newPhotoVersion(Date.now() + 1);
+  snapBlobs.set(`${key(gid, pid)}?${v}`, blob);
+  await toCache(gid, pid, '', v, blob);
+  if (typeof URL.createObjectURL === 'function') urls.set(`${key(gid, pid)}?${v}`, Promise.resolve(URL.createObjectURL(blob)));
+  setSnaps({ ...snaps(), [key(gid, pid)]: v });
+  return v;
+}
+function dropSnap(gid: string, pid: string) {
+  const next = { ...snaps() };
+  delete next[key(gid, pid)];
+  setSnaps(next);
+}
+
+/** This page's snapshots (also where Cache Storage isn't available). */
+const snapBlobs = new Map<string, Blob>();
+let sending = false;
+/**
+ * A cloud group's waiting snapshots → the bucket (`<pid>.webp`) + `set_player_photo`, one by one.
+ * Skipped (and dropped) for a player no longer in the roster or who has a photo already. Errors leave
+ * the rest for the next call. Returns how many went up.
+ */
+export async function uploadSnaps(gid: string, roster: { id: string; photo?: string }[], sb?: SupabaseClient): Promise<number> {
+  const waiting = Object.entries(pendingSnaps(gid));
+  if (!waiting.length || sending) return 0;
+  sending = true;
+  let n = 0;
+  try {
+    const c = sb ?? (await getClient());
+    for (const [pid, v] of waiting) {
+      const p = roster.find((x) => x.id === pid);
+      if (!p || p.photo) {
+        dropSnap(gid, pid);
+        continue;
+      }
+      const blob = snapBlobs.get(`${key(gid, pid)}?${v}`) ?? (await fromCache(cacheUrl(gid, pid, '', v)));
+      if (!blob) {
+        dropSnap(gid, pid);
+        continue;
+      }
+      await put(c, photoPath(gid, pid), blob);
+      await pointAt(c, gid, pid, v);
+      localVersions.set(key(gid, pid), v);
+      dropSnap(gid, pid);
+      n++;
+    }
+  } finally {
+    sending = false;
+  }
+  return n;
 }
 /** gid/pid → the card style set on this phone (null = none). */
 const localCards = new Map<string, CardStyle | null>();
