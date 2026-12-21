@@ -1164,3 +1164,15 @@ User: when rating players, let me go back in the list.
 ## Quick rating: arrows instead of "חזרה" / "דילוג" (v43)
 - The user didn't like the "חזרה" text link. Now ‹ 2/4 › sits right above "רוצה להוסיף עוד על השחקן?": the right arrow goes back, the left arrow skips forward without saving. "דילוג" as a button is gone (the forward arrow is it); "הבא" saves and moves on, a small "סיום" ends early.
 - Arrows are hidden (not removed) at the ends so the counter stays centred.
+
+## An invite whose login reloaded the page (v44)
+- Bug: a player opened `#join=…`, started the email / Google login, and the page reloaded before it finished (Android kills the tab while Gmail is open). The organizer's first-visit splash came up and the login sheet never came back, though `kochot:pendingJoin` was still stored. Cause: `shouldWelcome` read the token with `loadJSON`, but it's stored raw (not JSON), so the parse failed and read as "no invite"; and nothing reopened the sheet on load.
+- Now `hasPendingJoin()` reads it raw (splash skipped), and on load, once the session is known to be empty, the invite's login sheet opens again (same as when the link was opened; the group's name is in its line). Logging in joins as before.
+- Behind that sheet the home shows a neutral "מצטרפים לקבוצה" (ball mark) instead of the organizer's empty home ("הוספת שחקנים" / sample squad), while the roster is empty and a join is pending.
+- Closing the invite's login sheet (✕) drops the pending invite, so it doesn't pop up on every load. *(my call: the email link carries the token itself, so a sent link still joins.)*
+
+## "מעט דירוגים" before a split (v44)
+- Owner request: on "עושים כוחות", if fewer than half of tonight's regulars (guests left out, 4+ regulars) have a real rating, a short sheet first: "מעט דירוגים" / "המערכת קלטה שיש מעט דירוגים. רוצה לדרג לפני שמחלקים?" with "לדרג" (the quick rating, `QuickRate`, for the unrated present players only) and "לחלק בכל זאת" (the usual split, login gate included).
+- There is no "rated" flag in the model, and a skipped quick rating leaves 5. So *unrated* = no organizer votes, no player votes average, no cards, no positions, no 🧤, and every attribute still 5 (`src/state/fewRatings.ts`). A real "5 with nothing else" counts as unrated; that only tips the count once.
+- Asked at most once per session (`sessionStorage` `kochot:few-ratings-asked`, survives the Google reload, gone when the tab/app closes). Not in the demo/tour group, not for a re-split mid-evening, not in player groups. After "לדרג" the split isn't started by itself *(my call: ✕ and "סיום" are the same close; the big button is right there)*.
+- e2e helper: `quietWelcome` marks it asked for every context unless `{ fewRatings: true }`.

@@ -2227,6 +2227,102 @@ if (SB_URL) {
   await jc.close();
 }
 
+// 20a2. An invite whose login reloaded the page (Android killed the tab while the mail app was open):
+// no organizer splash, the invite's login sheet again over a neutral screen; logging in joins.
+// Closing that sheet gives up on the invite (no sheet on the next load).
+{
+  const jc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, serviceWorkers: 'block' });
+  const js = cloudServer();
+  const JG = '22222222-3333-4444-8555-777777777777';
+  js.groups.set(JG, { name: 'שישי בערב', data: { v: 1, players: [{ id: 'j1', name: 'גיל', attrs: Object.fromEntries(['overall', 'stamina', 'passing', 'dribbling', 'shooting', 'defense', 'teamwork', 'leadership'].map((k) => [k, 6])), canGK: false, cards: [] }], constraints: { together: [], apart: [] } }, version: 1 });
+  js.invites.RELOADTOK = { gid: JG, role: 'organizer' };
+  await cloudRoutes(jc, js);
+  await jc.route(/rpc\/invite_group_name/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify('שישי בערב') }));
+  const jp = await jc.newPage();
+  jp.on('pageerror', (e) => errors.push(`join reload: ${e.message}`));
+  await jp.goto(base + '#join=RELOADTOK');
+  const login = jp.getByRole('dialog', { name: 'התחברות' });
+  await login.waitFor({ timeout: 5000 }).catch(() => errors.push('join reload: no login sheet on the invite'));
+  await jp.reload(); // the tab came back without the address
+  await login.waitFor({ timeout: 5000 }).catch(() => errors.push('join reload: the login sheet did not come back'));
+  assert(!(await jp.getByRole('dialog', { name: /ברוכים הבאים לכוחות/ }).count()), 'join reload: no organizer splash');
+  await jp.waitForFunction(() => document.querySelector('.sheet .lead')?.textContent.includes('״שישי בערב״'), null, { timeout: 5000 }).catch(() => errors.push('join reload: the sheet names the group'));
+  assert(await jp.getByRole('heading', { name: 'מצטרפים לקבוצה' }).isVisible(), 'join reload: a neutral screen behind the login');
+  assert(!(await jp.getByRole('button', { name: 'הוספת שחקנים' }).count()), 'join reload: not the organizer empty home');
+  await loginInSheet(jp);
+  await jp.getByText('הצטרפתם לקבוצה ״שישי בערב״').waitFor({ timeout: 10000 }).catch(() => errors.push('join reload: not joined after logging in'));
+  assert((await jp.evaluate(() => localStorage.getItem('kochot:pendingJoin'))) === null, 'join reload: the pending invite is cleared');
+  await jc.close();
+
+  const xc = await browser.newContext({ viewport: { width: 390, height: 844 }, welcome: true, serviceWorkers: 'block' });
+  await cloudRoutes(xc, cloudServer());
+  const xp = await xc.newPage();
+  await xp.goto(base + '#join=GIVEUP');
+  const xs = xp.getByRole('dialog', { name: 'התחברות' });
+  await xs.waitFor({ timeout: 5000 }).catch(() => errors.push('join give up: no login sheet'));
+  await xs.getByRole('button', { name: 'סגירה' }).click();
+  assert((await xp.evaluate(() => localStorage.getItem('kochot:pendingJoin'))) === null, 'join give up: closing the sheet drops the invite');
+  await xp.reload();
+  await xp.waitForTimeout(800);
+  assert(!(await xs.count()), 'join give up: no login sheet on the next load');
+  await xc.close();
+}
+
+// 20a3. v44: "עושים כוחות" with few of tonight's players rated asks once: "לדרג" opens the quick rating
+// for the unrated ones only; "לחלק בכל זאת" splits; never asked again in the session (also after a reload).
+{
+  const shotDir = process.env.FEW_SHOTS;
+  for (const choice of ['rate', 'anyway']) {
+    const fc = await browser.newContext({ viewport: { width: 390, height: 844 }, fewRatings: true, colorScheme: 'light', deviceScaleFactor: shotDir ? 2 : 1 });
+    const fp = await fc.newPage();
+    fp.on('pageerror', (e) => errors.push(`few ratings: ${e.message}`));
+    await fp.goto(base);
+    await fp.getByRole('button', { name: 'הוספת שחקנים' }).click();
+    const paste = fp.getByRole('dialog', { name: 'מי משחק אצלכם?' });
+    await paste.getByLabel('השמות').fill(['אבי', 'בני', 'גל', 'דני', 'הדר', 'ורד'].join('\n'));
+    await paste.getByRole('button', { name: 'הוספה (6)' }).click();
+    const first = fp.getByRole('dialog', { name: 'בוא נדרג אותם' });
+    await first.waitFor({ timeout: 5000 }).catch(() => errors.push('few ratings: no rating after adding'));
+    await pickLevel(first, 8);
+    await first.getByRole('button', { name: 'הבא' }).click();
+    await first.getByRole('button', { name: 'סיום' }).last().click();
+    await fp.getByRole('button', { name: 'עושים כוחות' }).click();
+    const ask = fp.getByRole('dialog', { name: 'מעט דירוגים' });
+    await ask.waitFor({ timeout: 5000 }).catch(() => errors.push('few ratings: no question with 1 of 6 rated'));
+    assert(await ask.getByText('המערכת קלטה שיש מעט דירוגים. רוצה לדרג לפני שמחלקים?').isVisible(), 'few ratings: the line');
+    if (shotDir && choice === 'rate') {
+      mkdirSync(shotDir, { recursive: true });
+      await fp.waitForFunction(() => !document.querySelector('.toast.show'), null, { timeout: 4000 }).catch(() => {});
+      await fp.waitForTimeout(400);
+      await fp.screenshot({ path: `${shotDir}/few-ratings-390-light.png` });
+      await fp.setViewportSize({ width: 360, height: 740 });
+      await fp.waitForTimeout(200);
+      await fp.screenshot({ path: `${shotDir}/few-ratings-360-light.png` });
+      await fp.setViewportSize({ width: 390, height: 844 });
+    }
+    if (choice === 'rate') {
+      await ask.getByRole('button', { name: 'לדרג' }).click();
+      const quick = fp.getByRole('dialog', { name: 'דירוג מהיר' });
+      await quick.waitFor({ timeout: 5000 }).catch(() => errors.push('few ratings: "לדרג" opens no quick rating'));
+      assert((await quick.locator('.rate-progress').textContent()) === '1/5' && (await quick.locator('.rate-name').textContent()) === 'בני', `few ratings: only the 5 unrated (${await quick.locator('.rate-progress').textContent()} ${await quick.locator('.rate-name').textContent()})`);
+      await pickLevel(quick, 3);
+      await quick.getByRole('button', { name: 'הבא' }).click();
+      await quick.getByRole('button', { name: 'סיום' }).last().click();
+      assert(!(await quick.count()), 'few ratings: "סיום" closes the quick rating');
+      const lv = await fp.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.find((p) => p.name === 'בני').attrs.overall);
+      assert(lv === 3, `few ratings: בני rated 3 (${lv})`);
+      await fp.reload();
+      await fp.getByRole('button', { name: 'עושים כוחות' }).click();
+    } else {
+      await ask.getByRole('button', { name: 'לחלק בכל זאת' }).click();
+    }
+    await teamsLogin(fp);
+    await fp.locator('.team').first().waitFor({ timeout: 5000 }).catch(() => errors.push(`few ratings (${choice}): no teams`));
+    assert(!(await ask.count()), `few ratings (${choice}): asked once only`);
+    await fc.close();
+  }
+}
+
 // 20b. v39: the fast start. A fresh phone → "בוא נתחיל" → paste 10 names (a numbered WhatsApp list and a
 // phone number) → no login (v40) → "בוא נדרג אותם" one tap each (rate three, skip one, "סיום") → home
 // with all 10 ticked, no tour offer on top → "עושים כוחות" asks to log in → logged in on the page

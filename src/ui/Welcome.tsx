@@ -1,5 +1,5 @@
 import { loadJSON, saveJSON } from '../state/storage';
-import { PENDING_JOIN } from '../sync/SyncProvider';
+import { hasPendingJoin } from '../sync/SyncProvider';
 import { useEffect, useState } from 'react';
 import { BallMark } from './art';
 
@@ -9,7 +9,8 @@ const SEEN_KEY = 'kochot:welcomed';
 /** First visit only: an empty roster, never seen, and not arriving through an invite. */
 export function shouldWelcome(players: number, hash = location.hash): boolean {
   if (players > 0 || loadJSON<boolean>(SEEN_KEY)) return false;
-  if (hash.startsWith('#join') || loadJSON<string>(PENDING_JOIN)) return false;
+  // The pending token is stored raw (not JSON): read it as is.
+  if (hash.startsWith('#join') || hasPendingJoin()) return false;
   return true;
 }
 

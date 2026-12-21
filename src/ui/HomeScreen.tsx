@@ -12,20 +12,24 @@ import { InstallCard, useInstall } from './InstallPrompt';
 import { LateSheet } from './LateSheet';
 import { GuestSheet } from './GuestSheet';
 import { usePlayerGate } from './useGate';
-import { useSync, useVoterId } from '../sync/SyncProvider';
+import { hasPendingJoin, useSync, useVoterId } from '../sync/SyncProvider';
 import { gateTeams } from '../sync/gate';
 import { Welcome, shouldWelcome } from './Welcome';
 import { StartSheet } from './StartSheet';
 import { splitTeams } from './split';
 import { useLiveControl } from '../sync/OrganizerSync';
 import { runnerLine } from './LiveControl';
-import { KickArt } from './art';
+import { BallMark, KickArt } from './art';
 import { Nudges, useMyOrgPlayer } from './Nudges';
 import { cardInviteAnswered, startTour } from './onboarding';
 import { cardScore, withPhotoChange } from '../photos/style';
 import { positionOf } from '../card/cardData';
 import { effectiveLevel } from '../state/form';
 import { ReviewCard } from './ReviewCard';
+import { usePlayerVotes } from '../sync/OrganizerSync';
+import { fewRatings, fewRatingsAsked, markFewRatingsAsked } from '../state/fewRatings';
+import { startRound, type Round } from '../state/quickRate';
+import { QuickRate } from './ImportSheet';
 import { REVIEW_WINDOW_MS } from '../sync/reviews';
 
 export const SIZES = Array.from({ length: 7 - MIN_TEAM_SIZE + 1 }, (_, i) => i + MIN_TEAM_SIZE); // 3..7 on the main screen
@@ -64,6 +68,10 @@ export function HomeScreen() {
   const [confirmResplit, setConfirmResplit] = useState(false);
   const [arrived, setArrived] = useState<Player | null>(null);
   const [guest, setGuest] = useState(false);
+  // Few of tonight's players rated (v44): asked once per session, then the quick rating for them.
+  const [fewAsk, setFewAsk] = useState<string[] | null>(null);
+  const [rateRound, setRateRound] = useState<Round | null>(null);
+  const playerVotes = usePlayerVotes().rows;
   const gate = usePlayerGate();
   const sync = useSync();
   const voter = useVoterId();
@@ -109,6 +117,14 @@ export function HomeScreen() {
   const go2 = () => {
     if (!plan || busy) return;
     setConfirmResplit(false);
+    setFewAsk(null);
+    if (!live && current.role !== 'player' && !isDemoGroup(current.id) && !fewRatingsAsked()) {
+      const ids = fewRatings(present, playerVotes);
+      if (ids) {
+        markFewRatingsAsked();
+        return setFewAsk(ids);
+      }
+    }
     // A logged-out organizer pasted and rated freely: the login comes here (v40), never mid-evening.
     // Logged in on this page (the email code): the teams are made right away; Google reloads the
     // page, back here with everyone still ticked.
@@ -126,6 +142,10 @@ export function HomeScreen() {
       setBusy(false);
     }
   };
+
+  // Joining through an invite (its login is open, or the join is on its way): not the organizer's empty home.
+  if (state.players.length === 0 && !welcome && !current.synced && (sync.loginReason === 'join' || hasPendingJoin()))
+    return <Empty icon={<BallMark size={56} />} title="מצטרפים לקבוצה" />;
 
   if (state.players.length === 0) {
     return (
@@ -294,6 +314,27 @@ export function HomeScreen() {
         )}
       </div>
 
+      {fewAsk && (
+        <Sheet title="מעט דירוגים" onClose={() => setFewAsk(null)}>
+          <p className="lead">המערכת קלטה שיש מעט דירוגים. רוצה לדרג לפני שמחלקים?</p>
+          <div className="stack">
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                setRateRound(startRound(fewAsk));
+                setFewAsk(null);
+              }}
+            >
+              לדרג
+            </button>
+            <button type="button" className="btn btn-quiet btn-block" onClick={go2}>
+              לחלק בכל זאת
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {rateRound && <QuickRate round={rateRound} onRound={setRateRound} onClose={() => setRateRound(null)} />}
       {guest && <GuestSheet players={state.players} withLevel onAdd={addGuest} onClose={() => setGuest(false)} />}
       {arrived && <LateSheet arrived={arrived} onClose={() => setArrived(null)} />}
       {confirmResplit && (
