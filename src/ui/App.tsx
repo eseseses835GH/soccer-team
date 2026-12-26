@@ -157,9 +157,12 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
   const helpFrom = useRef<Route>('home');
   /** Game history opens from "הדף שלי" (or, logged out, from home); "back" returns there. */
   const historyFrom = useRef<Route>('home');
+  /** An evening opened right after ending it (not from the list): "back" goes home. */
+  const eveningFrom = useRef<Route>('history');
   const go = useCallback((r: Route, p = '') => {
     if (r === 'help' && HELP_FROM.includes(routeNow.current)) helpFrom.current = routeNow.current;
     if (r === 'history' && (routeNow.current === 'me' || routeNow.current === 'home')) historyFrom.current = routeNow.current;
+    if (r === 'evening') eveningFrom.current = routeNow.current === 'history' ? 'history' : 'home';
     setRoute(r);
     setParam(p);
     const hash = p ? `${r}/${encodeURIComponent(p)}` : r;
@@ -321,7 +324,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
     if (needs === 'match' && app.result && !app.match) dispatch({ type: 'setMatch', match: startSession(app.result.numTeams), now: Date.now() });
   };
 
-  const backTo = safeRoute === 'help' ? helpFrom.current : safeRoute === 'history' ? historyFrom.current : viewing && safeRoute === 'match' ? 'home' : PARENT[safeRoute];
+  const backTo = safeRoute === 'help' ? helpFrom.current : safeRoute === 'history' ? historyFrom.current : safeRoute === 'evening' ? eveningFrom.current : viewing && safeRoute === 'match' ? 'home' : PARENT[safeRoute];
 
   const doImport = () => {
     if (!incoming) return;

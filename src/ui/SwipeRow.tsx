@@ -40,7 +40,6 @@ export function SwipeRow({
   onDelete,
   className,
   disabled,
-  nudge,
 }: {
   children: ReactNode;
   actionLabel: string;
@@ -48,8 +47,6 @@ export function SwipeRow({
   className?: string;
   /** No swiping (e.g. while selecting several rows); an open row closes. */
   disabled?: boolean;
-  /** Peek at the action once (a hint); skipped while the row is moved or open. */
-  nudge?: boolean;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
   const [offset, setOffset] = useState(0);
@@ -148,7 +145,7 @@ export function SwipeRow({
   return (
     <li
       ref={rowRef}
-      className={`swipe-row ${dragging ? 'dragging' : ''} ${offset > 0 ? 'revealed' : ''} ${nudge && !offset && !dragging ? 'nudge' : ''} ${className ?? ''}`}
+      className={`swipe-row ${dragging ? 'dragging' : ''} ${offset > 0 ? 'revealed' : ''} ${className ?? ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finish}
