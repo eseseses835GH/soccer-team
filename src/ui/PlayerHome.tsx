@@ -178,11 +178,11 @@ export function PlayerHome() {
               <div className="stack narrow">
                 {rate ? (
                   // Rating is the main thing to do here; an evening is usually the organizer's (v46).
-                  <button type="button" className="text-btn new-evening" onClick={() => startEvening(true)}>
+                  <button type="button" className="text-btn new-evening" data-tour="new-evening" onClick={() => startEvening(true)}>
                     ערב חדש
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-primary btn-block" onClick={() => startEvening(true)}>
+                  <button type="button" className="btn btn-primary btn-block" data-tour="new-evening" onClick={() => startEvening(true)}>
                     ערב חדש
                   </button>
                 )}

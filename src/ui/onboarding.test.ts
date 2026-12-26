@@ -44,7 +44,7 @@ describe('steps', () => {
   it('player: one "run it from your phone" step, whichever control is there, and never a level', () => {
     const run = PLAYER_STEPS.filter((s) => s.text.startsWith('גם אתה יכול לנהל'));
     expect(run).toHaveLength(2);
-    const noEvening = new Set(['[data-tour="tonight"]', '[data-tour="tonight"] .empty .btn-primary', '[data-tour="me"]']);
+    const noEvening = new Set(['[data-tour="tonight"]', '[data-tour="new-evening"]', '[data-tour="me"]']);
     expect(availableSteps(PLAYER_STEPS, (s) => noEvening.has(s)).filter((s) => run.includes(s))).toHaveLength(1);
     expect(PLAYER_STEPS.find((s) => s.sel?.[0] === '[data-tour="cards"]')!.text).toContain('מעצבים');
     for (const s of PLAYER_STEPS) expect(s.text).not.toMatch(/רמה|רמות/);

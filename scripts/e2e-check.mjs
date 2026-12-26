@@ -657,15 +657,15 @@ writeFileSync(backupFile, await page.evaluate(() => {
   const re = await stored();
   assert(re.presentIds.length === re.result.playerIds.length + re.result.subIds.length, 'unplayed: undo re-ticks him');
   await pg.getByRole('button', { name: 'ביטול החלוקה' }).click();
-  // "ניקוי" after a split (match screen opened, nothing played): same.
+  // "ניקוי" after a split (teams screen opened, nothing played): same. ("יאללה, למשחק" starts the clock = played, v46.)
   await split();
   await pg.getByRole('button', { name: 'חזרה לקבוצות' }).click();
-  await pg.getByRole('button', { name: /התחלת משחק/ }).click();
+  await pg.getByRole('button', { name: /יאללה, למשחק/ }).waitFor();
   await pg.goto(base + '#home');
-  assert(await pg.getByRole('button', { name: 'ביטול החלוקה' }).isVisible(), 'unplayed match session: still cancellable');
+  assert(await pg.getByRole('button', { name: 'ביטול החלוקה' }).isVisible(), 'unplayed teams: still cancellable');
   await pg.getByRole('button', { name: 'ניקוי' }).click();
   const s = await stored();
-  assert(s.result === null && s.match === null && s.history.length === 0, 'unplayed: "ניקוי" drops teams and the empty session, nothing saved');
+  assert(s.result === null && s.history.length === 0, 'unplayed: "ניקוי" drops teams, nothing saved');
   assert(await pg.getByRole('button', { name: 'עושים כוחות' }).isVisible(), 'unplayed: home back to "עושים כוחות"');
   await pg.context().close();
 }

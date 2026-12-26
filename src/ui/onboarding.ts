@@ -41,7 +41,7 @@ const RUN_TEXT = 'גם אתה יכול לנהל ערב.\nהמארגן רואה �
 export const PLAYER_STEPS: TourStep[] = [
   { route: 'home', sel: ['[data-tour="tonight"]'], text: 'כאן רואים את הערב\nואת הקבוצות' },
   // One of these two is there: no evening → "ערב חדש"; an evening on → "לנהל מהטלפון שלי".
-  { route: 'home', sel: ['[data-tour="tonight"] .empty .btn-primary'], text: RUN_TEXT },
+  { route: 'home', sel: ['[data-tour="new-evening"]'], text: RUN_TEXT },
   { route: 'home', sel: ['[data-tour="tonight"] .run-ctl'], text: RUN_TEXT },
   { route: 'home', sel: ['[data-tour="rate"]'], text: 'מדרגים חברים, בעילום שם.\nככה הכוחות יוצאים שווים' },
   { route: 'home', sel: ['[data-tour="cards"]'], text: 'הקלפים של כולם.\nכאן גם מעצבים את שלך' },
