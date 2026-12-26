@@ -594,6 +594,22 @@ writeFileSync(backupFile, await page.evaluate(() => {
   const size = (await stored()).teamSize;
   await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: String(size === 5 ? 4 : 5) }).click();
   assert(!(await pg.getByRole('button', { name: 'חזרה לקבוצות' }).count()) && (await stored()).result === null, 'unplayed: size change drops the teams');
+  // Its undo: the same teams, with the size they were made for (not stale).
+  await pg.locator('.toast').getByRole('button', { name: 'החזרה' }).click();
+  await pg.getByRole('button', { name: 'חזרה לקבוצות' }).waitFor();
+  const back = await stored();
+  assert(back.result !== null && back.teamSize === size && back.result.teamSize === size, 'unplayed: undo of a size change brings teams + size back');
+  await pg.getByRole('button', { name: 'חזרה לקבוצות' }).click();
+  assert(!(await pg.getByText('הנוכחות או גודל הקבוצה השתנו').count()), 'unplayed: restored teams are not stale');
+  await pg.goto(base + '#home');
+  // An untick by mistake: the same undo re-ticks him.
+  await pg.locator('.attend li', { has: pg.locator('input:checked') }).first().locator('label').click();
+  assert((await stored()).result === null && /החלוקה בוטלה/.test(await pg.locator('.toast').innerText()), 'unplayed: untick drops with a toast');
+  await pg.locator('.toast').getByRole('button', { name: 'החזרה' }).click();
+  await pg.getByRole('button', { name: 'חזרה לקבוצות' }).waitFor();
+  const re = await stored();
+  assert(re.presentIds.length === re.result.playerIds.length + re.result.subIds.length, 'unplayed: undo re-ticks him');
+  await pg.getByRole('button', { name: 'ביטול החלוקה' }).click();
   // "ניקוי" after a split (match screen opened, nothing played): same.
   await split();
   await pg.getByRole('button', { name: 'חזרה לקבוצות' }).click();

@@ -70,8 +70,11 @@ export type Action =
   /** "עוברים אליהם": players from the losing team join the short team for good (borrow.ts). */
   | { type: 'borrowMove'; team: number; from: number; ids: string[] }
   | { type: 'clearResult' }
-  /** The undo of "ביטול החלוקה" (v46): the same teams back, only while nobody made others. */
-  | { type: 'restoreResult'; result: GameResult; match: MatchState | null }
+  /**
+   * The undo of "ביטול החלוקה" and of teams dropped by a change of attendance / size (v46): the same
+   * teams back (with the attendance and size they were made for), only while nobody made others.
+   */
+  | { type: 'restoreResult'; result: GameResult; match: MatchState | null; presentIds?: string[]; teamSize?: number }
   | { type: 'setMatch'; match: MatchState | null; now: number }
   /** End the evening: save it to the history (as `id`) and close the match session. */
   | { type: 'endEvening'; id: string; now: number }
@@ -423,7 +426,15 @@ function baseReducer(state: AppState, action: Action): AppState {
     case 'clearResult':
       return { ...state, result: null, match: null };
     case 'restoreResult':
-      return state.result ? state : { ...state, result: action.result, match: action.match };
+      return state.result
+        ? state
+        : {
+            ...state,
+            result: action.result,
+            match: action.match,
+            ...(action.presentIds ? { presentIds: action.presentIds } : {}),
+            ...(action.teamSize !== undefined ? { teamSize: action.teamSize } : {}),
+          };
     case 'setMatch':
       return { ...state, match: action.match, dayAt: action.now };
     case 'endEvening': {

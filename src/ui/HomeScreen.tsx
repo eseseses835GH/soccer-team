@@ -4,7 +4,7 @@ import { MIN_TEAM_SIZE, planFormat, type FormatPlan } from '../engine';
 import { newId, type Player } from '../state/model';
 import { checkInList, newGuest, withoutGuests } from '../state/guests';
 import { isDemoGroup, presentPlayers, useGroups, useStore } from '../state/store';
-import { teamsPlayed } from '../state/reducer';
+import { reducer, teamsPlayed, type Action } from '../state/reducer';
 import { CardsButton } from '../card/CardsButton';
 import { useUi } from './App';
 import { shouldOfferInstall } from '../state/install';
@@ -78,9 +78,17 @@ export function HomeScreen() {
   const voter = useVoterId();
   // Teams are already made: someone ticked now arrived late. Don't reshuffle: the late sheet with him picked.
   const inTeams = new Set(state.result ? [...state.result.playerIds, ...state.result.subIds] : []);
+  // A change of attendance / size that drops unplayed teams (v46) says so, with an undo that puts
+  // back the teams and what they were made for (an untick by mistake shouldn't cost shared teams).
+  const change = (a: Action) => {
+    const { result, match, presentIds, teamSize } = state;
+    dispatch(a);
+    if (result && !reducer(state, a).result)
+      notify('החלוקה בוטלה', { action: { label: 'החזרה', run: () => dispatch({ type: 'restoreResult', result, match, presentIds, teamSize }) } });
+  };
   const tick = (p: Player, on: boolean) => {
     if (!on && state.result && !inTeams.has(p.id)) return setArrived(p);
-    dispatch({ type: 'togglePresent', id: p.id, now: now() });
+    change({ type: 'togglePresent', id: p.id, now: now() });
   };
   const install = useInstall();
 
@@ -241,7 +249,7 @@ export function HomeScreen() {
               role="radio"
               aria-checked={state.teamSize === s}
               className={state.teamSize === s ? 'on' : ''}
-              onClick={() => dispatch({ type: 'setTeamSize', size: s })}
+              onClick={() => change({ type: 'setTeamSize', size: s })}
             >
               {s}
             </button>
@@ -251,15 +259,15 @@ export function HomeScreen() {
 
       <div className="quick-row">
         {lastAvailable && (
-          <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: lastIds, now: now() })}>
+          <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: lastIds, now: now() })}>
             כמו בפעם הקודמת ({lastIds.length})
           </button>
         )}
-        <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: listed.map((p) => p.id), now: now() })}>
+        <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: listed.map((p) => p.id), now: now() })}>
           כולם
         </button>
         {state.presentIds.length > 0 && (
-          <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: [], now: now() })}>
+          <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: [], now: now() })}>
             ניקוי
           </button>
         )}

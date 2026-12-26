@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCards, toggleCard } from './cards';
 import { INITIAL_STATE, NEW_DAY_MS, defaultAttrs, defaultMatchMs, sanitize, sanitizeSettings, type AppState, type GameResult, type Player } from './model';
 import { decodeBackup, encodeBackup, makeBackup, mergePlayers, parseRoster, restoreBackup } from './io';
-import { reducer, teamsPlayed } from './reducer';
+import { isResultStale, reducer, teamsPlayed } from './reducer';
 import { startSession } from '../match/match';
 import { eveningId, type EveningRecord } from './history';
 import { orderBySize } from './split';
@@ -261,5 +261,15 @@ describe('teams nobody played with (v46)', () => {
     // Someone made other teams meanwhile: the undo doesn't replace them.
     const other = { ...gone, result: result([['a', 'e'], ['b', 'f']], 2) };
     expect(reducer(other, { type: 'restoreResult', result: s.result!, match: null }).result).toBe(other.result);
+  });
+
+  it('the undo of a drop puts back the attendance and size the teams were made for', () => {
+    const s = base();
+    const dropped = reducer(reducer(s, { type: 'togglePresent', id: 'a', now: NOW }), { type: 'setTeamSize', size: 6 });
+    expect(dropped.result).toBeNull();
+    const back = reducer(dropped, { type: 'restoreResult', result: s.result!, match: null, presentIds: s.presentIds, teamSize: s.teamSize });
+    expect(back.presentIds).toEqual(s.presentIds);
+    expect(back.teamSize).toBe(4);
+    expect(isResultStale(back)).toBe(false);
   });
 });
