@@ -302,7 +302,9 @@ await page.reload();
 assert(await page.getByText(/^0$/).first().isVisible(), 'attendance reset');
 assert(await page.getByRole('button', { name: /כמו בפעם הקודמת/ }).isVisible(), 'same-as-last offered');
 // …is saved to the history by the new-day reset. Logged in now (the split asked): no history icon in
-// the top bar; it's in "הדף שלי", straight to the history with one group (v44).
+// the top bar; it's in "הדף שלי", straight to the history with one group (v44). (After the reload the
+// login comes back a moment later: wait for it, or the icon of a logged-out phone is still there.)
+await page.getByRole('button', { name: 'הדף שלי' }).waitFor({ timeout: 5000 }).catch(() => {});
 assert(!(await page.locator('.top-actions').getByRole('button', { name: 'היסטוריית משחקים' }).count()), 'logged in: no history icon in the top bar');
 await page.getByRole('button', { name: 'הדף שלי' }).click();
 await page.getByRole('button', { name: 'היסטוריית משחקים' }).click();
