@@ -7,7 +7,6 @@ import { MAX_CARDS, applyCards, toggleCard, type CardId } from '../state/cards';
 import { newId, withNoGK, type Player } from '../state/model';
 import { withPositions } from '../state/positions';
 import { SHARED_HASH } from '../state/whatsapp';
-import { loadJSON, saveJSON } from '../state/storage';
 import { useGroups, useStore } from '../state/store';
 import { isTuned, votesLine } from '../state/votes';
 import { effectiveLevel, formText } from '../state/form';
@@ -28,8 +27,6 @@ import { cardScore, withPhotoChange, type PhotoChange } from '../photos/style';
 import { positionOf } from '../card/cardData';
 
 const MAX_NAME = 24;
-/** Per phone: the "swipe to delete" tip was dismissed (or the user already swiped). */
-const SWIPE_TIP_KEY = 'kochot:swipe-tip-seen';
 /** What "level" means, so everyone rates on the same scale. */
 const LEVEL_HINT = '1 = רק התחיל לשחק · 5 = באמצע החבורה · 10 = הכי טוב אצלנו';
 
@@ -85,13 +82,7 @@ export function PlayersScreen() {
   const { state, dispatch } = useStore();
   const { current } = useGroups();
   const { notify } = useUi();
-  const [name, setName] = useState('');
-  const [level, setLevel] = useState(5);
-  const [cards, setCards] = useState<CardId[]>([]);
-  const [canGK, setCanGK] = useState(false);
-  const [positions, setPositions] = useState<Position[]>([]);
-  const [attrs, setAttrs] = useState<Attributes>(() => applyCards(5, []));
-  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Player | null>(null);
   // A chat shared from WhatsApp to the installed app lands here (public/sw.js → #players?import=shared).
   const [importing, setImporting] = useState<false | 'open' | 'shared'>(() => (location.hash.includes(SHARED_HASH) ? 'shared' : false));
@@ -102,30 +93,6 @@ export function PlayersScreen() {
   // Select mode: tap rows to pick several players, then delete them in one go.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [tipSeen, setTipSeen] = useState(() => !!loadJSON<boolean>(SWIPE_TIP_KEY));
-  const [nudge, setNudge] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const voter = useVoterId();
-  const gate = usePlayerGate();
-  const showTip = !tipSeen && !selecting && state.players.length >= 2;
-
-  const hideTip = () => {
-    setTipSeen(true);
-    saveJSON(SWIPE_TIP_KEY, true);
-  };
-
-  // With the tip, the first row peeks at its delete action once.
-  useEffect(() => {
-    if (!showTip) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const start = setTimeout(() => setNudge(true), 600);
-    const stop = setTimeout(() => setNudge(false), 600 + 1400);
-    return () => {
-      clearTimeout(start);
-      clearTimeout(stop);
-      setNudge(false);
-    };
-  }, [showTip]);
 
   const stopSelecting = () => {
     setSelecting(false);
@@ -133,33 +100,7 @@ export function PlayersScreen() {
   };
   const toggleSelected = (id: string) => setSelected((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
-  // Level/cards rebuild the attributes; the detailed sliders fine-tune after that.
-  const setProfile = (l: number, c: CardId[]) => {
-    setLevel(l);
-    setCards(c);
-    setAttrs(applyCards(l, c));
-  };
-
   const nameTaken = (n: string, exceptId?: string) => state.players.some((p) => p.id !== exceptId && p.name.trim() === n.trim());
-
-  const add = (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = name.trim();
-    if (!n) return setError('צריך שם');
-    if (nameTaken(n)) return setError('כבר יש שחקן בשם הזה. אפשר להוסיף כינוי, למשל "דני ג׳"');
-    const votes = voter ? { levelVotes: { [voter]: level } } : {};
-    const player = withPositions<Player>({ id: newId(), name: n, attrs: { ...attrs, overall: level }, canGK, cards, ...votes }, positions);
-    gate([player], () => {
-      dispatch({ type: 'addPlayer', player, present: true });
-      setFresh(player.id);
-      setName('');
-      setProfile(5, []);
-      setCanGK(false);
-      setPositions([]);
-      setError(null);
-      nameRef.current?.focus();
-    });
-  };
 
   const fixedKeepers = state.settings.gkMode === 'fixed';
   // Guests (v23) wait folded under "מזדמנים".
@@ -200,44 +141,11 @@ export function PlayersScreen() {
           </ul>
         </div>
       )}
-      <form className="add" onSubmit={add} noValidate>
-        <label className="label" htmlFor="add-name">
-          שחקן חדש
-        </label>
-        <input
-          id="add-name"
-          ref={nameRef}
-          className="input input-big"
-          placeholder="איך קוראים לו?"
-          value={name}
-          maxLength={MAX_NAME}
-          autoComplete="off"
-          enterKeyHint="done"
-          aria-invalid={!!error}
-          onChange={(e) => {
-            setName(e.target.value);
-            setError(null);
-          }}
-        />
-        {error && <p className="field-error">{error}</p>}
-        <span className="label">רמה</span>
-        <LevelPicker value={level} onChange={(l) => setProfile(l, cards)} />
-        <p className="hint small level-hint">{LEVEL_HINT}</p>
-        {POSITIONS_LABEL}
-        <PositionPicker
-          canGK={canGK}
-          positions={positions}
-          fixedKeepers={fixedKeepers}
-          onChange={(gk, ps) => {
-            setCanGK(gk);
-            setPositions(ps);
-          }}
-        />
-        <MoreAboutPlayer attrs={{ ...attrs, overall: level }} cards={cards} onCards={(c) => setProfile(level, c)} onAttrs={setAttrs} />
-        <button type="submit" className={`btn btn-primary btn-block ${state.players.length === 0 ? 'btn-invite' : ''}`}>
-          <Icon name="plus" size={20} /> הוספה
+      {!selecting && (
+        <button type="button" className={`btn btn-primary btn-block add-open ${state.players.length === 0 ? 'btn-invite' : ''}`} onClick={() => setAdding(true)}>
+          <Icon name="plus" size={20} /> הוספת שחקן
         </button>
-      </form>
+      )}
 
       <div className="section-title">
         <h2>{playersCount(sorted.length)}</h2>
@@ -260,15 +168,6 @@ export function PlayersScreen() {
         )}
       </div>
 
-      {showTip && (
-        <p className="swipe-tip">
-          <span>טיפ: החליקו שחקן ימינה כדי למחוק, או ״בחירה״ כדי למחוק כמה בבת אחת.</span>
-          <button type="button" className="icon-btn" aria-label="סגירת הטיפ" onClick={hideTip}>
-            <Icon name="close" size={18} />
-          </button>
-        </p>
-      )}
-
       {state.players.length === 0 ? (
         <div className="empty small">
           <p>יש לכם רשימה בוואטסאפ או באקסל? מדביקים אותה ב״ייבוא רשימה״, וכולם נכנסים בבת אחת.</p>
@@ -278,19 +177,15 @@ export function PlayersScreen() {
         </div>
       ) : (
         <ul className={`roster ${selecting ? 'selecting' : ''}`}>
-          {sorted.map((p, i) => {
+          {sorted.map((p) => {
             const on = selected.includes(p.id);
             return (
               <SwipeRow
                 key={p.id}
                 actionLabel={`מחיקת ${p.name}`}
                 disabled={selecting}
-                nudge={nudge && i === 0}
                 className={[on && 'selected', p.id === fresh && 'is-new'].filter(Boolean).join(' ') || undefined}
-                onDelete={() => {
-                  hideTip();
-                  setDeleting([p]);
-                }}
+                onDelete={() => setDeleting([p])}
               >
                 <button
                   type="button"
@@ -360,6 +255,14 @@ export function PlayersScreen() {
         </div>
       )}
 
+      {adding && (
+        <AddPlayerDialog
+          nameTaken={nameTaken}
+          fixedKeepers={fixedKeepers}
+          onAdded={setFresh}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {editing && (
         <PlayerSheet
           player={editing}
@@ -397,6 +300,118 @@ export function PlayersScreen() {
       {arrived && <LateSheet arrived={arrived} onClose={() => setArrived(null)} />}
       {importing && <ImportSheet shared={importing === 'shared'} onClose={() => setImporting(false)} />}
     </section>
+  );
+}
+
+/**
+ * "שחקן חדש": a centered dialog over the list (v46). It stays open after "הוספה" for the next name;
+ * ✕, a tap outside or Esc closes it.
+ */
+function AddPlayerDialog({
+  nameTaken,
+  fixedKeepers,
+  onAdded,
+  onClose,
+}: {
+  nameTaken: (n: string) => boolean;
+  fixedKeepers: boolean;
+  onAdded: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { dispatch } = useStore();
+  const [name, setName] = useState('');
+  const [level, setLevel] = useState(5);
+  const [cards, setCards] = useState<CardId[]>([]);
+  const [canGK, setCanGK] = useState(false);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [attrs, setAttrs] = useState<Attributes>(() => applyCards(5, []));
+  const [error, setError] = useState<string | null>(null);
+  /** The name just added, confirmed in one quiet line. */
+  const [last, setLast] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const voter = useVoterId();
+  const gate = usePlayerGate();
+
+  // The sheet focuses itself on open; the name field takes it right after.
+  useEffect(() => {
+    const t = setTimeout(() => nameRef.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Level/cards rebuild the attributes; the detailed sliders fine-tune after that.
+  const setProfile = (l: number, c: CardId[]) => {
+    setLevel(l);
+    setCards(c);
+    setAttrs(applyCards(l, c));
+  };
+
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return setError('צריך שם');
+    if (nameTaken(n)) return setError('כבר יש שחקן בשם הזה. אפשר להוסיף כינוי, למשל "דני ג׳"');
+    const votes = voter ? { levelVotes: { [voter]: level } } : {};
+    const player = withPositions<Player>({ id: newId(), name: n, attrs: { ...attrs, overall: level }, canGK, cards, ...votes }, positions);
+    gate([player], () => {
+      dispatch({ type: 'addPlayer', player, present: true });
+      onAdded(player.id);
+      setLast(n);
+      setName('');
+      setProfile(5, []);
+      setCanGK(false);
+      setPositions([]);
+      setError(null);
+      nameRef.current?.focus();
+    });
+  };
+
+  return (
+    <Sheet title="שחקן חדש" onClose={onClose} center>
+      <form className="add" onSubmit={add} noValidate>
+        <input
+          id="add-name"
+          aria-label="שם"
+          ref={nameRef}
+          className="input input-big"
+          placeholder="איך קוראים לו?"
+          value={name}
+          maxLength={MAX_NAME}
+          autoComplete="off"
+          enterKeyHint="done"
+          aria-invalid={!!error}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+        />
+        {error ? (
+          <p className="field-error">{error}</p>
+        ) : (
+          last && (
+            <p className="added-line" aria-live="polite" key={last}>
+              ✓ <bdi>{last}</bdi> ברשימה
+            </p>
+          )
+        )}
+        <span className="label">רמה</span>
+        <LevelPicker value={level} onChange={(l) => setProfile(l, cards)} />
+        <p className="hint small level-hint">{LEVEL_HINT}</p>
+        {POSITIONS_LABEL}
+        <PositionPicker
+          canGK={canGK}
+          positions={positions}
+          fixedKeepers={fixedKeepers}
+          onChange={(gk, ps) => {
+            setCanGK(gk);
+            setPositions(ps);
+          }}
+        />
+        <MoreAboutPlayer attrs={{ ...attrs, overall: level }} cards={cards} onCards={(c) => setProfile(level, c)} onAttrs={setAttrs} />
+        <button type="submit" className="btn btn-primary btn-block">
+          <Icon name="plus" size={20} /> הוספה
+        </button>
+      </form>
+    </Sheet>
   );
 }
 

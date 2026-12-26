@@ -246,8 +246,11 @@ export function EveningScreen({ record: rec, readOnly = false }: { record: Eveni
     <section className="evening" aria-labelledby="ev-h">
       <div className="ev-hero" style={champLook ? ({ '--team': champLook.color } as React.CSSProperties) : undefined}>
         <p className="ev-date">
-          {dateLabel(rec.startedAt)} · {timeLabel(rec.startedAt)}
-          {timeLabel(rec.endedAt) !== timeLabel(rec.startedAt) && `–${timeLabel(rec.endedAt)}`}
+          {dateLabel(rec.startedAt)} ·{' '}
+          <bdi dir="ltr" className="ev-time">
+            {timeLabel(rec.startedAt)}
+            {timeLabel(rec.endedAt) !== timeLabel(rec.startedAt) && `–${timeLabel(rec.endedAt)}`}
+          </bdi>
         </p>
         <h1 id="ev-h">{champLook ? champTitle(champLook) : 'ערב צמוד, בלי מנצח ברור'}</h1>
         {champ && (
@@ -363,7 +366,7 @@ export function EveningScreen({ record: rec, readOnly = false }: { record: Eveni
       </details>
 
       <div className="dock">
-        <button type="button" className="btn btn-quiet btn-block" onClick={share}>
+        <button type="button" className="btn btn-primary btn-block" onClick={share}>
           <Icon name="share" size={20} /> שיתוף הסיכום
         </button>
       </div>

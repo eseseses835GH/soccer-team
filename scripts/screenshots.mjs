@@ -60,12 +60,11 @@ for (const scheme of ['light', 'dark']) {
   await shot('02g-help-search');
   await page.getByRole('button', { name: /^חזרה$/ }).click();
   await page.getByRole('button', { name: 'השחקנים' }).click();
-  await page.locator('.swipe-tip').scrollIntoViewIfNeeded();
-  await shot('03-players-tip');
-  await page.evaluate(() => scrollTo(0, 0));
   await shot('03-players');
   await checkLayout('players');
-  // Quick add: level and positions up front; cards and sliders folded.
+  // Quick add (v46: a centered dialog): level and positions up front; cards and sliders folded.
+  await page.getByRole('button', { name: 'הוספת שחקן' }).click();
+  await shot('03-add-dialog');
   await page.getByPlaceholder('איך קוראים לו?').fill('שחר');
   for (const pos of ['טוב בשער', 'הגנה', 'קישור']) await page.getByRole('button', { name: pos, exact: true }).click();
   await shot('03a-add-positions');
@@ -87,6 +86,7 @@ for (const scheme of ['light', 'dark']) {
   await page.getByText('דירוג מפורט מתקדם').click();
   await page.getByText('עוד על השחקן').click();
   await page.getByPlaceholder('איך קוראים לו?').fill('');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /אבי/ }).click();
   await shot('04-player-sheet');
   await page.locator('.sheet').evaluate((el) => el.scrollTo(0, el.scrollHeight));
@@ -323,6 +323,7 @@ for (const scheme of ['light', 'dark']) {
       await page.waitForTimeout(400);
     };
     await page.goto(base + '#players');
+    await page.getByRole('button', { name: 'הוספת שחקן' }).click();
     for (const n of ['רועי', 'שגיא', 'עידו', 'אורי', 'נדב', 'יואב']) {
       await page.getByPlaceholder('איך קוראים לו?').fill(n);
       await page.getByRole('button', { name: /^הוספה$/ }).click();
@@ -376,8 +377,10 @@ for (const scheme of ['light', 'dark']) {
       if (sw > 390) errors.push(`${scheme}: horizontal overflow on ${name}: ${sw}px`);
     };
     await wp.goto(base + '#players');
+    await wp.getByRole('button', { name: 'הוספת שחקן' }).click();
     await wp.getByPlaceholder('איך קוראים לו?').fill('אבי');
     await wp.getByRole('button', { name: /^הוספה$/ }).click();
+    await wp.keyboard.press('Escape');
     await wp.getByRole('button', { name: /ייבוא רשימה/ }).click();
     await wshot('03i-import-sheet');
     await wp.locator('details.wa-help > summary').click();

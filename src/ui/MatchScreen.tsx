@@ -715,10 +715,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
 
       {confirmEnd && (
         <Sheet title="לסיים את הערב?" onClose={() => setConfirmEnd(false)}>
-          <p className="lead">
-            {hasEveningData(m, Date.now()) ? 'הסיכום נשמר בערבים הקודמים.' : 'עוד לא נגמר אף משחק, אז אין מה לשמור.'}
-            {runner ? '' : ' הקבוצות נשארות.'}
-          </p>
+          {!hasEveningData(m, Date.now()) && <p className="lead">עוד לא נגמר אף משחק, אז אין מה לשמור.</p>}
           <div className="stack">
             <button
               type="button"

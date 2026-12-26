@@ -67,6 +67,15 @@ async function teamsLogin(pg) {
   await loginInSheet(pg);
 }
 const back = () => page.getByRole('button', { name: /^חזרה$/ }).click();
+/** v46: the add form lives in a centered dialog opened by "הוספת שחקן". */
+async function openAdd(pg) {
+  if (!(await pg.locator('form.add').count())) await pg.getByRole('button', { name: 'הוספת שחקן' }).click();
+  await pg.locator('form.add').waitFor();
+}
+async function closeAdd(pg) {
+  if (await pg.locator('form.add').count()) await pg.keyboard.press('Escape');
+  await pg.locator('form.add').waitFor({ state: 'detached' });
+}
 const teamSizes = () => page.locator('.team').evaluateAll((cs) => cs.map((c) => c.querySelectorAll('.member').length));
 const teamOf = (name) =>
   page.locator('.team').evaluateAll((cs, n) => cs.findIndex((c) => [...c.querySelectorAll('.name')].some((x) => x.textContent === n)), name);
@@ -98,6 +107,25 @@ assert(await page.getByRole('dialog', { name: 'מי משחק אצלכם?' }).isV
   await ps.getByRole('button', { name: 'סגירה' }).click();
 }
 await page.getByRole('button', { name: 'השחקנים' }).click();
+// v46: no add form on the page, just a button; the dialog sits in the middle and closes by ✕ / outside / Esc.
+assert(!(await page.locator('form.add').count()) && (await page.getByRole('button', { name: 'הוספת שחקן' }).isVisible()), 'players: "הוספת שחקן" instead of the form');
+await openAdd(page);
+{
+  const addDlg = page.getByRole('dialog', { name: 'שחקן חדש' });
+  const box = await addDlg.boundingBox();
+  const vp = page.viewportSize();
+  assert(Math.abs(box.y + box.height / 2 - vp.height / 2) < 40 && box.y > 8, `add dialog is centered (${JSON.stringify(box)})`);
+  assert(await page.evaluate(() => document.activeElement?.id === 'add-name'), 'add dialog: the name field has focus');
+  await addDlg.getByRole('button', { name: 'סגירה' }).click();
+  assert(!(await page.locator('form.add').count()), 'add dialog: ✕ closes');
+  await openAdd(page);
+  await page.mouse.click(vp.width / 2, 12);
+  assert(!(await page.locator('form.add').count()), 'add dialog: a tap outside closes');
+  await openAdd(page);
+  await page.keyboard.press('Escape');
+  assert(!(await page.locator('form.add').count()), 'add dialog: Esc closes');
+  await openAdd(page);
+}
 const more = page.locator('form.add details.more');
 assert(!(await more.evaluate((d) => d.open)), '"more about the player" starts folded');
 for (const [n, lvl, positions, cards] of [['אלון', '7', ['התקפה'], ['גורילה']], ['Ben', '4', ['טוב בשער', 'הגנה', 'קישור'], ['איטי', 'מפחד מהכדור']], ['גיא', '9', [], ['קוסם']]]) {
@@ -115,6 +143,8 @@ for (const [n, lvl, positions, cards] of [['אלון', '7', ['התקפה'], ['ג
   await page.getByRole('button', { name: /^הוספה$/ }).click();
 }
 assert((await page.locator('.roster li').count()) === 3, 'quick add should create 3 players');
+assert((await page.locator('form.add .added-line').innerText()).includes('גיא') && (await page.inputValue('#add-name')) === '', 'add dialog stays open for the next name');
+await closeAdd(page);
 const ben = await page.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.find((p) => p.name === 'Ben'));
 assert(JSON.stringify(ben.cards) === '["slow","scared"]', `Ben's cards ${JSON.stringify(ben.cards)}`);
 assert(ben.attrs.shooting === 6 && ben.attrs.stamina === 2 && ben.attrs.overall === 4, `Ben's ratings ${JSON.stringify(ben.attrs)}`);
@@ -128,9 +158,11 @@ await page.locator('.sheet').getByRole('button', { name: 'קישור', exact: tr
 await page.locator('.sheet').getByRole('button', { name: 'שמירה' }).click();
 const ben2 = await page.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).players.find((p) => p.name === 'Ben'));
 assert(JSON.stringify(ben2.positions) === '["def"]' && ben2.canGK, `Ben's positions after edit ${JSON.stringify(ben2.positions)}`);
+await openAdd(page);
 await page.getByPlaceholder('איך קוראים לו?').fill('גיא');
 await page.getByRole('button', { name: /^הוספה$/ }).click();
 assert(await page.getByText('כבר יש שחקן בשם הזה').isVisible(), 'duplicate name error');
+await closeAdd(page);
 
 // 2. Not enough players.
 await back();
@@ -251,8 +283,21 @@ assert(totals[0] === '3' && totals[1] === '3', `summary totals: ${totals}`);
 assert(summary.includes('הוכרע בפנדלים'), 'summary mentions the penalty match');
 await page.locator('.evening details').first().evaluate((d) => (d.open = true));
 assert(/פנדלים/.test(await page.locator('.ev-matches').innerText()), 'match list marks the penalty match');
+// v46: the time range reads left to right; sharing is the main button; "end the evening?" has no extra text.
+{
+  const t = await page.locator('.ev-date .ev-time').evaluate((el) => ({ dir: el.getAttribute('dir'), text: el.textContent }));
+  assert(t.dir === 'ltr' && /^\d\d:\d\d(–\d\d:\d\d)?$/.test(t.text), `summary time range ${JSON.stringify(t)}`);
+  assert(await page.locator('.evening .dock .btn-primary', { hasText: 'שיתוף הסיכום' }).isVisible(), 'share is the primary button');
+}
+// Right after ending, "חזרה" goes home; from the list it goes back to the list.
 await back();
+assert(page.url().endsWith('#home'), `back from a just-ended evening goes home (${page.url()})`);
+await page.goto(base + '#history');
 assert((await page.locator('.ev-list li').count()) === 1, 'history lists the evening');
+await page.locator('.ev-list li button').first().click();
+await page.waitForSelector('.evening');
+await back();
+assert((await page.locator('.ev-list li').count()) === 1, 'back from an evening opened from the list returns to the list');
 await page.getByRole('radio', { name: 'כל הזמנים' }).click();
 assert(await page.getByText('מלכי השערים').isVisible(), 'all-time scorers');
 await back();
@@ -832,7 +877,8 @@ assert((await mob.locator('.swipe-row.revealed').count()) === 0, 'vertical scrol
 assert((await mob.evaluate(() => scrollY)) !== y0, 'vertical drag scrolled the page');
 // Swipe toward the right (RTL trailing edge on the left): the red action shows.
 const avi = rowOf('אבי');
-await avi.scrollIntoViewIfNeeded();
+// The first row: back to the top (scrolled into view it would sit under the sticky top bar).
+await mob.evaluate(() => scrollTo(0, 0));
 let box = await avi.boundingBox();
 await touchDrag(box.x + 120, box.y + box.height / 2, box.x + 240, box.y + box.height / 2 + 4);
 assert((await avi.locator('.swipe-action').isVisible()) && (await mob.locator('.swipe-row.revealed').count()) === 1, 'swipe reveals the delete action');
@@ -870,15 +916,15 @@ assert(await mob.getByText('הוא בכוחות של היום').isVisible(), 'co
 await mob.getByRole('button', { name: 'ביטול' }).tap();
 }
 
-// 14. Desktop mouse: the one-time swipe tip, a mouse-drag swipe that keeps the name readable, and multi-select delete.
+// 14. Desktop mouse: no tip or red peek (v46), a mouse-drag swipe that keeps the name readable, and multi-select delete.
 {
   const pc = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   pc.on('pageerror', (e) => errors.push(e.message));
   await pc.goto(base);
   await pc.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await pc.getByRole('button', { name: 'השחקנים' }).click();
-  const tip = pc.locator('.swipe-tip');
-  assert(await tip.isVisible(), 'swipe tip shown the first time');
+  await pc.waitForTimeout(2200);
+  assert(!(await pc.locator('.swipe-tip').count()) && !(await pc.locator('.swipe-row.nudge, .swipe-row.revealed').count()), 'no swipe tip and no red peek on the first row');
   const rows = pc.locator('.roster li');
   const total = await rows.count();
   // Mouse drag toward the right reveals the action; the name stays where it was.
@@ -897,13 +943,10 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(Math.abs(nameAfter.x + nameAfter.width - (nameBefore.x + nameBefore.width)) < 2 && nameAfter.x + nameAfter.width <= rb.x + rb.width + 1, 'the name stays in place when the row opens');
   const act = await row.locator('.swipe-action').boundingBox();
   assert(act.x <= rb.x + 1 && act.width >= 80, 'the action shows on the left');
-  // A click elsewhere closes it; dismissing the tip is remembered.
+  // A click elsewhere closes it.
   await pc.locator('.section-title h2').click();
   await pc.waitForTimeout(300);
   assert((await pc.locator('.swipe-row.revealed').count()) === 0, 'a click outside closes the row');
-  await tip.getByRole('button', { name: 'סגירת הטיפ' }).click();
-  await pc.reload();
-  assert((await pc.locator('.swipe-tip').count()) === 0, 'dismissed tip stays hidden after a reload');
   // Select mode: rows toggle, swiping is off, the bar counts, one confirmation deletes them all.
   await pc.getByRole('button', { name: 'בחירה', exact: true }).click();
   // A mouse drag doesn't open the row in select mode (letting go on it is a click, which selects it).
@@ -939,6 +982,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await pc.locator('.select-bar').getByRole('button', { name: 'ביטול' }).click();
   assert((await rows.count()) === total - 3 && (await pc.locator('.select-bar').count()) === 0, 'cancel keeps everyone');
   // Folds: the nested "דירוג מפורט מתקדם" chevron points down while "עוד על השחקן" is open.
+  await openAdd(pc);
   await pc.getByText('עוד על השחקן').click();
   await pc.waitForTimeout(300); // the chevron turns with a short transition
   const rot = (sel) => pc.locator(sel).evaluate((el) => getComputedStyle(el, '::after').transform);
@@ -1114,11 +1158,13 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await hp.goto(base);
   await hp.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
   await hp.getByRole('button', { name: 'השחקנים' }).click();
+  await openAdd(hp);
   await hp.getByText('עוד על השחקן').click();
   const chipNames = (sel) => hp.locator(sel).evaluateAll((bs) => bs.map((b) => [b.querySelector('.card-emoji')?.textContent ?? '', [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()]));
   const cards = await chipNames('form.add .card-group .card-chip');
   const positions = await chipNames('form.add .pos-picker .card-chip');
   assert(cards.length >= 6 && positions.length >= 4, `help: read ${cards.length} cards and ${positions.length} positions from the add form`);
+  await closeAdd(hp);
   await hp.getByRole('button', { name: /^חזרה$/ }).click();
   await hp.getByRole('button', { name: 'שאלות ותשובות' }).click();
   assert(hp.url().endsWith('#help'), 'help: top bar "?" opens #help');
@@ -1465,6 +1511,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   assert(evText.includes('🔀 אחרי שאפל') && evText.split('\n').includes(firstNames), `shuffle: share text ${evText}`);
   assert(evText.includes('🏆 ההרכב שלקח את הערב: ') && !/לקח(ו|ה) את הערב$/m.test(evText), `shuffle: share champion ${evText}`);
   await sp.getByRole('button', { name: /^חזרה$/ }).click();
+  await sp.goto(base + '#history');
   const rows = await sp.locator('.ev-list li').allInnerTexts();
   assert(rows.length === 2 && rows.filter((r) => r.includes('אחרי שאפל')).length === 1, `shuffle: history list ${JSON.stringify(rows)}`);
   await sp.getByRole('radio', { name: 'כל הזמנים' }).click();
@@ -1495,6 +1542,7 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   await gp.waitForSelector('.team', { timeout: 5000 }).catch(() => errors.push('gate: sample players make teams'));
   assert(!(await login().count()) && gs.logins === 0, 'gate: the sample squad makes teams without a login');
   await gp.goto(base + '#players');
+  await openAdd(gp);
   for (const n of ['אחד', 'שתיים', 'שלוש', 'ארבע', 'חמש', 'שש']) {
     await gp.getByPlaceholder('איך קוראים לו?').fill(n);
     await gp.getByRole('button', { name: /^הוספה$/ }).click();
@@ -2156,8 +2204,10 @@ if (SB_URL) {
   const rating = wp.getByRole('dialog', { name: 'דירוג מהיר' });
   const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathname;
   await wp.goto(base + '#players');
+  await openAdd(wp);
   await wp.getByPlaceholder('איך קוראים לו?').fill('אבי');
   await wp.getByRole('button', { name: /^הוספה$/ }).click();
+  await closeAdd(wp);
   await wp.getByRole('button', { name: /ייבוא רשימה/ }).click();
   assert(await sheet.getByRole('button', { name: "מצ'אט בוואטסאפ" }).isVisible(), 'wa: the WhatsApp button');
   assert(!(await sheet.locator('details.wa-help').evaluate((d) => d.open)), 'wa: the export hint starts folded');
@@ -3050,6 +3100,7 @@ if (SB_URL) {
   await op.locator('.roster li', { hasText: 'גיל כהן' }).waitFor({ timeout: 5000 }).catch(() => errors.push("self-join: the organizer doesn't see him"));
   // Organizer adds a player; another player joins on the server right before that push lands.
   cloud2.beforePush = () => joinOnServer(cloud2, gid, 'n9', 'רון');
+  await openAdd(op);
   await op.getByPlaceholder('איך קוראים לו?').fill('אבי');
   await op.getByRole('button', { name: /^הוספה$/ }).click();
   const names = () => (cloud2.groups.get(gid).data.players ?? []).map((p) => p.name).sort().join(',');
