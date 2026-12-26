@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyCards, toggleCard } from './cards';
 import { INITIAL_STATE, NEW_DAY_MS, defaultAttrs, defaultMatchMs, sanitize, sanitizeSettings, type AppState, type GameResult, type Player } from './model';
 import { decodeBackup, encodeBackup, makeBackup, mergePlayers, parseRoster, restoreBackup } from './io';
-import { reducer } from './reducer';
+import { isResultStale, reducer, teamsPlayed } from './reducer';
+import { startSession } from '../match/match';
+import { eveningId, type EveningRecord } from './history';
 import { orderBySize } from './split';
 
 const p = (id: string, level = 5): Player => ({ id, name: id, attrs: defaultAttrs(level), canGK: false, cards: [] });
@@ -204,5 +206,70 @@ describe('match length settings (v5)', () => {
     expect(sanitizeSettings({ matchNoLimit: 'yes' }).matchNoLimit).toBe(false);
     expect(defaultMatchMs(sanitizeSettings({ matchMinutes: 6 }))).toBe(6 * 60_000);
     expect(defaultMatchMs(sanitizeSettings({ matchMinutes: 6, matchNoLimit: true }))).toBeNull();
+  });
+});
+
+describe('teams nobody played with (v46)', () => {
+  const base = (): AppState => ({
+    ...INITIAL_STATE,
+    players: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => p(id)),
+    presentIds: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+    teamSize: 4,
+    result: result([['a', 'b', 'c', 'd'], ['e', 'f', 'g', 'h']], 4),
+  });
+
+  it('attendance or team size changed before any game: the teams go', () => {
+    expect(reducer(base(), { type: 'setPresent', ids: [], now: NOW }).result).toBeNull();
+    expect(reducer(base(), { type: 'togglePresent', id: 'a', now: NOW }).result).toBeNull();
+    expect(reducer(base(), { type: 'setTeamSize', size: 5 }).result).toBeNull();
+  });
+
+  it('an empty match session (opened, nothing played) goes with them', () => {
+    const s = { ...base(), match: startSession(2) };
+    const next = reducer(s, { type: 'setTeamSize', size: 5 });
+    expect(next.result).toBeNull();
+    expect(next.match).toBeNull();
+    expect(next.history).toEqual([]);
+  });
+
+  it('a goal or a moved clock counts as played: the teams stay (stale)', () => {
+    const m = startSession(2);
+    const goal = { ...base(), match: { ...m, goals: [{ team: 0, at: NOW }] } };
+    expect(reducer(goal, { type: 'setTeamSize', size: 5 }).result).not.toBeNull();
+    const clock = { ...base(), match: { ...m, clock: { ...m.clock, elapsedMs: 5000 } } };
+    expect(reducer(clock, { type: 'togglePresent', id: 'a', now: NOW }).result).not.toBeNull();
+    expect(teamsPlayed(goal)).toBe(true);
+  });
+
+  it('an ended evening in the history keeps its teams', () => {
+    const s = base();
+    const ended = { ...s, history: [{ id: eveningId(s.result!) } as EveningRecord] };
+    expect(reducer(ended, { type: 'setPresent', ids: [], now: NOW }).result).not.toBeNull();
+  });
+
+  it('nothing changed for the teams (a new name added, not here): they stay', () => {
+    expect(reducer(base(), { type: 'addPlayer', player: p('z') }).result).not.toBeNull();
+  });
+
+  it('"ביטול החלוקה" and its undo', () => {
+    const s = { ...base(), match: startSession(2) };
+    const gone = reducer(s, { type: 'clearResult' });
+    expect(gone.result).toBeNull();
+    const back = reducer(gone, { type: 'restoreResult', result: s.result!, match: s.match });
+    expect(back.result).toBe(s.result);
+    expect(back.match).toBe(s.match);
+    // Someone made other teams meanwhile: the undo doesn't replace them.
+    const other = { ...gone, result: result([['a', 'e'], ['b', 'f']], 2) };
+    expect(reducer(other, { type: 'restoreResult', result: s.result!, match: null }).result).toBe(other.result);
+  });
+
+  it('the undo of a drop puts back the attendance and size the teams were made for', () => {
+    const s = base();
+    const dropped = reducer(reducer(s, { type: 'togglePresent', id: 'a', now: NOW }), { type: 'setTeamSize', size: 6 });
+    expect(dropped.result).toBeNull();
+    const back = reducer(dropped, { type: 'restoreResult', result: s.result!, match: null, presentIds: s.presentIds, teamSize: s.teamSize });
+    expect(back.presentIds).toEqual(s.presentIds);
+    expect(back.teamSize).toBe(4);
+    expect(isResultStale(back)).toBe(false);
   });
 });

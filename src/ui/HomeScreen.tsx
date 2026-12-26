@@ -4,6 +4,7 @@ import { MIN_TEAM_SIZE, planFormat, type FormatPlan } from '../engine';
 import { newId, type Player } from '../state/model';
 import { checkInList, newGuest, withoutGuests } from '../state/guests';
 import { isDemoGroup, presentPlayers, useGroups, useStore } from '../state/store';
+import { reducer, teamsPlayed, type Action } from '../state/reducer';
 import { CardsButton } from '../card/CardsButton';
 import { useUi } from './App';
 import { shouldOfferInstall } from '../state/install';
@@ -77,9 +78,17 @@ export function HomeScreen() {
   const voter = useVoterId();
   // Teams are already made: someone ticked now arrived late. Don't reshuffle: the late sheet with him picked.
   const inTeams = new Set(state.result ? [...state.result.playerIds, ...state.result.subIds] : []);
+  // A change of attendance / size that drops unplayed teams (v46) says so, with an undo that puts
+  // back the teams and what they were made for (an untick by mistake shouldn't cost shared teams).
+  const change = (a: Action) => {
+    const { result, match, presentIds, teamSize } = state;
+    dispatch(a);
+    if (result && !reducer(state, a).result)
+      notify('החלוקה בוטלה', { action: { label: 'החזרה', run: () => dispatch({ type: 'restoreResult', result, match, presentIds, teamSize }) } });
+  };
   const tick = (p: Player, on: boolean) => {
     if (!on && state.result && !inTeams.has(p.id)) return setArrived(p);
-    dispatch({ type: 'togglePresent', id: p.id, now: now() });
+    change({ type: 'togglePresent', id: p.id, now: now() });
   };
   const install = useInstall();
 
@@ -112,6 +121,19 @@ export function HomeScreen() {
   // (it ends the evening; what was played is kept in the history).
   const live = state.match;
   const played = live ? live.history.length : 0;
+  // Teams made, nothing played with them (v46): a quiet way to drop them, with an undo.
+  const cancellable = !!state.result && !viewer && !teamsPlayed(state);
+  const cancelSplit = () => {
+    const { result, match } = state;
+    if (!result) return;
+    dispatch({ type: 'clearResult' });
+    notify('החלוקה בוטלה', { action: { label: 'החזרה', run: () => dispatch({ type: 'restoreResult', result, match }) } });
+  };
+  const cancelBtn = cancellable && (
+    <button type="button" className="text-btn" onClick={cancelSplit}>
+      ביטול החלוקה
+    </button>
+  );
 
   const go2 = () => {
     if (!plan || busy) return;
@@ -227,7 +249,7 @@ export function HomeScreen() {
               role="radio"
               aria-checked={state.teamSize === s}
               className={state.teamSize === s ? 'on' : ''}
-              onClick={() => dispatch({ type: 'setTeamSize', size: s })}
+              onClick={() => change({ type: 'setTeamSize', size: s })}
             >
               {s}
             </button>
@@ -237,15 +259,15 @@ export function HomeScreen() {
 
       <div className="quick-row">
         {lastAvailable && (
-          <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: lastIds, now: now() })}>
+          <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: lastIds, now: now() })}>
             כמו בפעם הקודמת ({lastIds.length})
           </button>
         )}
-        <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: listed.map((p) => p.id), now: now() })}>
+        <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: listed.map((p) => p.id), now: now() })}>
           כולם
         </button>
         {state.presentIds.length > 0 && (
-          <button type="button" className="text-btn" onClick={() => dispatch({ type: 'setPresent', ids: [], now: now() })}>
+          <button type="button" className="text-btn" onClick={() => change({ type: 'setPresent', ids: [], now: now() })}>
             ניקוי
           </button>
         )}
@@ -295,16 +317,22 @@ export function HomeScreen() {
             <button type="button" className="btn btn-hero btn-block" data-tour="split" onClick={() => go('match')}>
               חזרה למשחק · משחק {played + 1}
             </button>
-            <button type="button" className="text-btn dock-secondary" disabled={!plan || busy} onClick={() => setConfirmResplit(true)}>
-              {busy ? 'מערבבים…' : 'חלוקה מחדש'}
-            </button>
+            <div className="dock-links dock-secondary">
+              <button type="button" className="text-btn" disabled={!plan || busy} onClick={() => setConfirmResplit(true)}>
+                {busy ? 'מערבבים…' : 'חלוקה מחדש'}
+              </button>
+              {cancelBtn}
+            </div>
           </>
         ) : (
           <>
             {state.result && (
-              <button type="button" className="text-btn dock-secondary" onClick={() => go('teams')}>
-                חזרה לקבוצות
-              </button>
+              <div className="dock-links dock-secondary">
+                <button type="button" className="text-btn" onClick={() => go('teams')}>
+                  חזרה לקבוצות
+                </button>
+                {cancelBtn}
+              </div>
             )}
             <button type="button" className="btn btn-hero btn-block" data-tour="split" disabled={!plan || busy} onClick={go2}>
               {busy ? 'מערבבים…' : 'עושים כוחות'}

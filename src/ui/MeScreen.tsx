@@ -16,7 +16,7 @@ import { useUi } from './App';
 import { Sheet } from './components';
 import { dateLabel } from './HistoryScreen';
 import { Icon } from './icons';
-import { Avatar as PlayerAvatar, PhotoButton } from '../photos/Avatar';
+import { Avatar as PlayerAvatar, PhotoButton, usePlayerPhoto } from '../photos/Avatar';
 import { cardScore, withPhotoChange, type CardStyle, type PhotoChange } from '../photos/style';
 import type { Position } from '../engine';
 import { positionOf } from '../card/cardData';
@@ -33,6 +33,33 @@ export function Avatar({ profile, size = 30 }: { profile: Profile; size?: number
       {initialOf(profile.name)}
     </span>
   );
+}
+
+/** My claimed player's photo; without one the Google picture, then the claimed name's first letter. */
+function HeadAvatar({ profile, who, size = 64 }: { profile: Profile; who: { player: { id: string; name: string; photo?: string }; groupId: string } | null; size?: number }) {
+  const url = usePlayerPhoto(who?.player ?? { id: '' }, who?.groupId);
+  if (who && url) return <PlayerAvatar player={who.player} groupId={who.groupId} size={size} always />;
+  return <Avatar profile={who ? { ...profile, name: who.player.name } : profile} size={size} />;
+}
+
+/** The top bar's "הדף שלי" button (v46): me as the open group knows me, like the page's top. */
+export function MeButtonAvatar({ profile }: { profile: Profile }) {
+  const groups = useGroups();
+  const { state } = useStore();
+  const pg = usePlayerGroup();
+  const sync = useSync();
+  const g = groups.current;
+  let player: { id: string; name: string; photo?: string } | undefined;
+  if (g.synced && isPlayerGroup(g)) {
+    const id = pg.pub?.me.playerId;
+    const p = id ? (pg.pub?.players.find((x) => x.id === id) ?? state.players.find((x) => x.id === id)) : undefined;
+    if (p) player = { id: p.id, name: p.name, photo: p.photo };
+  } else if (g.synced) {
+    const id = loadOrgMe(g.id, sync.userId ?? '')?.playerId;
+    const p = id ? state.players.find((x) => x.id === id) : undefined;
+    if (p) player = { id: p.id, name: p.name, photo: p.photo };
+  }
+  return <HeadAvatar profile={profile} who={player ? { player, groupId: g.id } : null} size={30} />;
 }
 
 /** Who I am in an organizer group, as the server said last time (cached per login). */
@@ -122,6 +149,10 @@ export function MeScreen() {
   const total = stats.reduce((t, x) => addStats(t, x.s), EMPTY_STATS);
   const recent = recentEvenings(mine.map((r) => ({ groupId: r.meta.id, history: r.history, playerId: r.playerId })));
   const nameOf = (r: Row) => r.roster.find((p) => p.id === r.playerId)?.name;
+  // The top shows me as the group knows me (v46): the open group's claimed player, else my first claim.
+  const whoRow = mine.find((r) => r.meta.id === groups.current.id) ?? mine[0];
+  const whoPlayer = whoRow?.roster.find((p) => p.id === whoRow.playerId);
+  const who = whoRow && whoPlayer ? { player: whoPlayer, groupId: whoRow.meta.id } : null;
 
   const open = (gid: string, route: 'home' | 'evening' | 'claim' | 'history' = 'home', param = '') => {
     groups.switchTo(gid);
@@ -135,9 +166,9 @@ export function MeScreen() {
   return (
     <section className="me" aria-label="הדף שלי">
       <header className="me-head">
-        <Avatar profile={profile} size={64} />
+        <HeadAvatar profile={profile} who={who} />
         <div className="me-who">
-          <h1 className="me-name">{profile.name}</h1>
+          <h1 className="me-name">{who ? who.player.name : profile.name}</h1>
           {profile.email && (
             <p className="muted me-email">
               <bdi dir="ltr">{profile.email}</bdi>

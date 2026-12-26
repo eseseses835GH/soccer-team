@@ -5,7 +5,7 @@ import { bibLook, verb, type TeamLook } from '../state/model';
 import { LocalStore, localKV, useGroups, useStore } from '../state/store';
 import { clearDraft, loadDraft, saveDraft } from '../sync/eveningDraft';
 import { liveClockMs, someoneElseRuns, type LiveData } from '../sync/live';
-import { claimChoices, cleanName, clockText, liveName, liveNow, MAX_PLAYER_NAME, rateCard, sameName } from '../sync/playerGroup';
+import { claimChoices, cleanName, clockText, liveName, liveNow, MAX_PLAYER_NAME, rateCard, rateProgress, rateWords, sameName } from '../sync/playerGroup';
 import { usePlayerGroup } from '../sync/PlayerGroupProvider';
 import { useRunner } from '../sync/RunnerProvider';
 import { useSync } from '../sync/SyncProvider';
@@ -138,6 +138,14 @@ export function PlayerHome() {
   const card = rateCard(pg.pub, pg.votes);
   const myId = mine ? pg.pub.me.playerId : null;
   const me = myId ? pg.pub.players.find((p) => p.id === myId) : undefined;
+  const rate =
+    card === 'none' ? null : (
+      <RateCard
+        progress={card === 'claim' ? { done: 0, total: 0 } : rateProgress(pg.pub, pg.votes)}
+        big={!live}
+        onRate={() => go(card === 'claim' ? 'claim' : 'rate', card === 'claim' ? 'rate' : '')}
+      />
+    );
   return (
     <section className="player-home" aria-label="הערב">
       <FirstVisitTour key={current.id} groupAge={Date.now() - current.createdAt} matchOn={!!live?.match} />
@@ -154,31 +162,61 @@ export function PlayerHome() {
         }
       />
       {!live?.match && <ReviewCard groupId={current.id} history={pg.pub.history} me={myId} roster={pg.pub.players} />}
-      {card !== 'none' && (
-        <div className="rate-card" data-tour="rate">
-          <p>
-            <strong>{card === 'update' ? 'הדירוגים שלך' : 'רוצה לדרג את החברים?'}</strong>
-            <span className="hint small">הדירוג אנונימי ונכנס לממוצע</span>
-          </p>
-          <button type="button" className="btn btn-primary btn-small" onClick={() => go(card === 'claim' ? 'claim' : 'rate', card === 'claim' ? 'rate' : '')}>
-            {card === 'update' ? 'לעדכן' : 'לדרג'}
-          </button>
-        </div>
+      {/* Tonight first while it's on (v46): nothing pushes the score and the clock down. */}
+      {live ? (
+        <>
+          <div data-tour="tonight">
+            <LiveView data={live} roster={pg.pub.players} me={pg.pub.me.playerId} now={now} control={<TakeControl />} />
+          </div>
+          {rate}
+        </>
+      ) : (
+        <>
+          {rate && <div className="rate-main">{rate}</div>}
+          <div data-tour="tonight">
+            <Empty icon="🌙" title="אין ערב עכשיו">
+              <div className="stack narrow">
+                {rate ? (
+                  // Rating is the main thing to do here; an evening is usually the organizer's (v46).
+                  <button type="button" className="text-btn new-evening" onClick={() => startEvening(true)}>
+                    ערב חדש
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-primary btn-block" onClick={() => startEvening(true)}>
+                    ערב חדש
+                  </button>
+                )}
+              </div>
+            </Empty>
+          </div>
+        </>
       )}
-      <div data-tour="tonight">
-        {live ? (
-          <LiveView data={live} roster={pg.pub.players} me={pg.pub.me.playerId} now={now} control={<TakeControl />} />
-        ) : (
-          <Empty icon="🌙" title="אין ערב עכשיו">
-            <div className="stack narrow">
-              <button type="button" className="btn btn-primary btn-block" onClick={() => startEvening(true)}>
-                ערב חדש
-              </button>
-            </div>
-          </Empty>
-        )}
-      </div>
     </section>
+  );
+}
+
+/**
+ * "רוצה לדרג את החברים?" / "דירגת 3 מתוך 14 · עוד 11…" (v46): how far I got, never anyone's level.
+ * `big` = the home's main thing to do (no evening on); otherwise one quiet row under tonight.
+ */
+function RateCard({ progress, big, onRate }: { progress: { done: number; total: number }; big: boolean; onRate: () => void }) {
+  const w = rateWords(progress);
+  const part = progress.done > 0 && progress.done < progress.total;
+  return (
+    <div className={`rate-card ${big ? 'big' : ''}`} data-tour="rate">
+      <p>
+        <strong>{w.title}</strong>
+        {big && part && (
+          <span className="rate-bar" role="progressbar" aria-label="כמה דירגת" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+            <span style={{ inlineSize: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+          </span>
+        )}
+        <span className="hint small">{w.line}</span>
+      </p>
+      <button type="button" className={`btn ${progress.total > 0 && progress.done >= progress.total ? 'btn-quiet' : 'btn-primary'} ${big ? 'btn-block' : 'btn-small'}`} onClick={onRate}>
+        {w.button}
+      </button>
+    </div>
   );
 }
 

@@ -20,7 +20,7 @@ import { useRecordUse } from './InstallPrompt';
 import { Icon } from './icons';
 import { BallMark } from './art';
 import { MatchScreen } from './MatchScreen';
-import { Avatar, MeScreen } from './MeScreen';
+import { MeButtonAvatar, MeScreen } from './MeScreen';
 import { PlayersScreen } from './PlayersScreen';
 import { ClaimView, PlayerHome } from './PlayerHome';
 import { PlayerSettings } from './PlayerSettings';
@@ -408,7 +408,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
               </button>
               {sync.profile && (
                 <button type="button" className="icon-btn avatar-btn" data-tour="me" aria-label="הדף שלי" onClick={() => go('me')}>
-                  <Avatar profile={sync.profile} />
+                  <MeButtonAvatar profile={sync.profile} />
                 </button>
               )}
             </nav>

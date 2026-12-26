@@ -2718,6 +2718,17 @@ thead th {
 .cta-dock > .dock-secondary:first-of-type:not(:last-child) {
   margin: 0 auto 10px;
 }
+/* "חזרה לקבוצות · ביטול החלוקה" (v46): one quiet row; the cancel is the quieter of the two. */
+.dock-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 22px;
+}
+.dock-links > .text-btn + .text-btn {
+  color: var(--ink-2);
+  font-weight: 500;
+}
 
 /* ---------- extra time on a draw ---------- */
 .extra-note {
@@ -3180,6 +3191,45 @@ thead th {
 }
 .rate-card .btn {
   flex: none;
+}
+/* No evening on (v46): rating is the home's main thing to do: a bigger card, its button full width. */
+.rate-card.big {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  margin-block: 8px 0;
+  padding: 18px 16px 16px;
+}
+.rate-card.big p {
+  gap: 6px;
+}
+.rate-card.big strong {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+.rate-bar {
+  display: block;
+  block-size: 6px;
+  margin-block: 4px 2px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+.rate-bar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.live + .rate-card,
+[data-tour='tonight'] + .rate-card {
+  margin-block: 16px 4px;
+}
+.rate-main + [data-tour='tonight'] .empty {
+  padding-block-start: 20px;
+}
+.new-evening {
+  margin-inline: auto;
 }
 .claim-title {
   margin-block: 8px 12px;
