@@ -1,6 +1,6 @@
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, type Constraints, type Pair, type Solution } from '../engine';
 import { addTeam, startSession, swapKeepers, type MatchState } from '../match/match';
-import { engineOptions, noGKIds, teamBibs, withOutGK, type AppState, type Player, type Settings } from './model';
+import { engineOptions, noGKIds, teamBibs, withOutGK, type AppState, type GameResult, type Player, type Settings } from './model';
 import { addEvening, buildEvening, eveningId, mergeHistory, nightOf, stampSides, teamMembers, type EveningRecord } from './history';
 import { addFromBench, lateArrive, lateJoin, type LateChoice } from './late';
 import { moveBorrowers } from './borrow';
@@ -70,6 +70,8 @@ export type Action =
   /** "עוברים אליהם": players from the losing team join the short team for good (borrow.ts). */
   | { type: 'borrowMove'; team: number; from: number; ids: string[] }
   | { type: 'clearResult' }
+  /** The undo of "ביטול החלוקה" (v46): the same teams back, only while nobody made others. */
+  | { type: 'restoreResult'; result: GameResult; match: MatchState | null }
   | { type: 'setMatch'; match: MatchState | null; now: number }
   /** End the evening: save it to the history (as `id`) and close the match session. */
   | { type: 'endEvening'; id: string; now: number }
@@ -112,7 +114,41 @@ function archive(state: AppState, now: number, id?: string): EveningRecord[] {
   return addEvening(state.history, rec);
 }
 
+/** True if the teams on screen no longer match today's attendance or team size. */
+export function isResultStale(state: Pick<AppState, 'result' | 'presentIds' | 'teamSize'>): boolean {
+  const r = state.result;
+  if (!r) return false;
+  if (r.teamSize !== state.teamSize) return true;
+  const inResult = new Set([...r.playerIds, ...r.subIds]);
+  const present = new Set(state.presentIds);
+  return inResult.size !== present.size || [...inResult].some((id) => !present.has(id));
+}
+
+/**
+ * Something was played with tonight's teams: a match finished, a goal, the clock moved, or the
+ * evening is already in the history. Teams nobody played with can simply go (v46).
+ */
+export function teamsPlayed(state: Pick<AppState, 'result' | 'match' | 'history'>): boolean {
+  const m = state.match;
+  if (m && (m.history.length > 0 || m.goals.length > 0 || m.clock.elapsedMs > 0 || m.clock.running)) return true;
+  const r = state.result;
+  return !!r && state.history.some((h) => h.id === eveningId(r));
+}
+
+const ATTENDANCE = new Set<Action['type']>(['togglePresent', 'setPresent', 'setTeamSize', 'addPlayer', 'deletePlayer', 'deletePlayers']);
+
 export function reducer(state: AppState, action: Action): AppState {
+  return dropUnplayed(state, action, playedReducer(state, action));
+}
+
+/** Attendance or team size changed under teams nobody played with: they go, home is back to "עושים כוחות" (v46). */
+function dropUnplayed(state: AppState, action: Action, next: AppState): AppState {
+  if (next === state || !next.result || !ATTENDANCE.has(action.type)) return next;
+  if (!isResultStale(next) || teamsPlayed(next)) return next;
+  return { ...next, result: null, match: null };
+}
+
+function playedReducer(state: AppState, action: Action): AppState {
   const next = baseReducer(state, action);
   if (next === state || action.type === 'endEvening') return next;
   const prev = state.match;
@@ -386,6 +422,8 @@ function baseReducer(state: AppState, action: Action): AppState {
     }
     case 'clearResult':
       return { ...state, result: null, match: null };
+    case 'restoreResult':
+      return state.result ? state : { ...state, result: action.result, match: action.match };
     case 'setMatch':
       return { ...state, match: action.match, dayAt: action.now };
     case 'endEvening': {

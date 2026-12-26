@@ -14,6 +14,8 @@ import {
   publicKey,
   publicToState,
   rateCard,
+  rateProgress,
+  rateWords,
   runsOrganizerSync,
   surveyList,
   surveyStart,
@@ -159,6 +161,21 @@ describe('rating survey', () => {
     expect(rateCard(pub({ canRate: true, playerId: 'a' }), {})).toBe('rate');
     expect(rateCard(pub({ canRate: true, playerId: 'a' }), { b: 6 })).toBe('update');
     expect(rateCard(pub({ canRate: true, playerId: 'a', role: 'organizer' }), {})).toBe('none');
+  });
+});
+
+describe('rating progress on the home card (v46)', () => {
+  it('counts only friends I may rate, never me', () => {
+    const g = pub({ playerId: 'b', canRate: true });
+    expect(rateProgress(g, {})).toEqual({ done: 0, total: 3 });
+    expect(rateProgress(g, { a: 7, zzz: 3 })).toEqual({ done: 1, total: 3 });
+    expect(rateProgress(g, { a: 7, c: 4, d: 5 })).toEqual({ done: 3, total: 3 });
+  });
+  it('words: ask, how far with what is left, all done', () => {
+    expect(rateWords({ done: 0, total: 14 }).title).toBe('רוצה לדרג את החברים?');
+    expect(rateWords({ done: 3, total: 14 })).toEqual({ title: 'דירגת 3 מתוך 14', line: 'עוד 11 והכוחות יהיו מדויקים יותר', button: 'להמשיך' });
+    expect(rateWords({ done: 13, total: 14 }).line).toBe('עוד אחד והכוחות יהיו מדויקים יותר');
+    expect(rateWords({ done: 14, total: 14 }).button).toBe('לעדכן');
   });
 });
 

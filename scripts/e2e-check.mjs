@@ -566,6 +566,47 @@ writeFileSync(backupFile, await page.evaluate(() => {
   console.log(`left early: ${gone}, then ${gone2}`);
 }
 
+// 11b2. Teams nobody played with (v46): back home they can be dropped ("ביטול החלוקה", with an undo), and
+// a change of attendance or team size drops them by itself, home back to plain "עושים כוחות".
+{
+  const pg = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  pg.on('pageerror', (e) => errors.push(e.message));
+  const stored = () => pg.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)));
+  const split = async () => {
+    await pg.getByRole('button', { name: 'עושים כוחות' }).click();
+    await teamsLogin(pg);
+    await pg.waitForSelector('.team');
+    await pg.goto(base + '#home');
+    await pg.getByRole('button', { name: 'חזרה לקבוצות' }).waitFor();
+  };
+  await pg.goto(base);
+  await pg.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+  await split();
+  const cancel = pg.getByRole('button', { name: 'ביטול החלוקה' });
+  assert(await cancel.isVisible(), 'unplayed: "ביטול החלוקה" next to "חזרה לקבוצות"');
+  await cancel.click();
+  assert(!(await pg.getByRole('button', { name: 'חזרה לקבוצות' }).count()) && (await stored()).result === null, 'unplayed: teams dropped');
+  assert(/החלוקה בוטלה/.test(await pg.locator('.toast').innerText()), 'unplayed: toast says so');
+  await pg.locator('.toast').getByRole('button', { name: 'החזרה' }).click();
+  await pg.getByRole('button', { name: 'חזרה לקבוצות' }).waitFor();
+  assert((await stored()).result !== null, 'unplayed: undo brings the same teams back');
+  // Team size changed: the teams go by themselves.
+  const size = (await stored()).teamSize;
+  await pg.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: String(size === 5 ? 4 : 5) }).click();
+  assert(!(await pg.getByRole('button', { name: 'חזרה לקבוצות' }).count()) && (await stored()).result === null, 'unplayed: size change drops the teams');
+  // "ניקוי" after a split (match screen opened, nothing played): same.
+  await split();
+  await pg.getByRole('button', { name: 'חזרה לקבוצות' }).click();
+  await pg.getByRole('button', { name: /התחלת משחק/ }).click();
+  await pg.goto(base + '#home');
+  assert(await pg.getByRole('button', { name: 'ביטול החלוקה' }).isVisible(), 'unplayed match session: still cancellable');
+  await pg.getByRole('button', { name: 'ניקוי' }).click();
+  const s = await stored();
+  assert(s.result === null && s.match === null && s.history.length === 0, 'unplayed: "ניקוי" drops teams and the empty session, nothing saved');
+  assert(await pg.getByRole('button', { name: 'עושים כוחות' }).isVisible(), 'unplayed: home back to "עושים כוחות"');
+  await pg.context().close();
+}
+
 // 11c. Late arrival (v8, v38): 6 players at 4-a-side play 3×3. Before kickoff "נכנס" fills a short
 // team (3×4); mid-match "נכנס" fills the other one on the pitch (4×4, keepers stay); one more mid-match
 // "נכנס" with everyone full → bench, then swapped in after the match the usual way (tap the sub, then
@@ -2925,7 +2966,9 @@ if (SB_URL) {
   assert((await img.getAttribute('referrerpolicy')) === 'no-referrer' && (await img.getAttribute('loading')) === 'lazy', 'me: avatar image no-referrer + lazy');
   await mp.waitForFunction(() => document.querySelector('.avatar-btn img')?.complete);
   await avatar.click();
-  await mp.getByRole('heading', { name: 'גיל כהן' }).waitFor();
+  // v46: the top says who I am in the group (the claimed "גיל"), not the account name.
+  await mp.getByRole('heading', { name: 'גיל', exact: true }).waitFor();
+  assert(!(await mp.getByRole('heading', { name: 'גיל כהן' }).count()), 'me: claimed name at the top, not the account name');
   const text = async () => (await mp.locator('.me').innerText()).replace(/\s+/g, ' ');
   let t = await text();
   assert(/כדורגל בשכונה שחקן אני: גיל/.test(t) && /שישי בבוקר מארגן/.test(t) && /מחובר עם Google/.test(t), `me: groups/roles (${t.slice(0, 200)})`);
@@ -2961,7 +3004,7 @@ if (SB_URL) {
   assert((await mp.locator('.history .ev-list li').count()) === 2, `me: organizer group history (${await mp.locator('.history .ev-list li').count()})`);
   await mp.getByRole('button', { name: 'חזרה' }).click();
   await mp.waitForFunction(() => location.hash === '#me');
-  await mp.getByRole('heading', { name: 'גיל כהן' }).waitFor();
+  await mp.getByRole('heading', { name: 'גיל', exact: true }).waitFor();
   const recent = await mp.locator('.me .ev-list').last().locator('li').allInnerTexts();
   assert(recent.length === 3 && /שישי בבוקר/.test(recent[0]) && /כדורגל בשכונה/.test(recent[1]), `me: recent evenings ${JSON.stringify(recent)}`);
   // Tap the newest (organizer group): it opens, on that evening.
@@ -3891,10 +3934,37 @@ if (SB_URL) {
   console.log('thumbnails: photos in the rating survey and "מי אתה?"');
 }
 
+// v46: during a live match the score and clock come first; the rate card is one quiet row under tonight.
+{
+  const { ctx: lctx, page: lp } = await playerContext(browser, { me: 'p3', canRate: true, live: true });
+  lp.on('pageerror', (e) => errors.push(`live order: ${e.message}`));
+  await lp.goto(base);
+  await lp.locator('.live .clock').waitFor({ timeout: 10000 });
+  await lp.locator('.rate-card').waitFor({ timeout: 10000 });
+  const order = await lp.evaluate(() => {
+    const live = document.querySelector('.live');
+    const card = document.querySelector('.rate-card');
+    return !!(live.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert(order, 'live: the match comes before the rate card');
+  assert(!(await lp.locator('.rate-card.big').count()), 'live: the rate card is the small row');
+  assert((await lp.locator('.rate-card').count()) === 1, 'live: one nudge at most');
+  await lctx.close();
+}
+
 // Rating survey: "הקודם" goes back, "כל השחקנים" lists my votes and jumps.
 {
   const { ctx: vctx, page: vp, db } = await playerContext(browser, { me: 'p3', canRate: true, live: false });
   vp.on('pageerror', (e) => errors.push(`rate: ${e.message}`));
+  // v46: no evening on → rating is the home's main thing; "ערב חדש" a small link under it.
+  await vp.goto(base);
+  const rc = vp.locator('.rate-card');
+  await rc.waitFor({ timeout: 10000 });
+  assert(await rc.evaluate((e) => e.classList.contains('big')), 'player home: the rate card is the big one with no evening');
+  assert((await rc.locator('strong').innerText()) === 'רוצה לדרג את החברים?', `player home: rate title ${await rc.locator('strong').innerText()}`);
+  const ne = vp.getByRole('button', { name: 'ערב חדש' });
+  assert((await ne.getAttribute('class')).includes('text-btn'), 'player home: "ערב חדש" is a small link');
+  assert(await rc.locator('.btn-primary').isVisible(), 'player home: "לדרג" is the primary button');
   await vp.goto(base + '#rate');
   const name = () => vp.locator('.rate-name').textContent();
   await vp.locator('.rate-name').waitFor({ timeout: 10000 });
@@ -3910,6 +3980,16 @@ if (SB_URL) {
   await vp.locator('.rate-all li').nth(2).getByRole('button').click();
   assert((await vp.locator('.rate-progress').textContent()).startsWith('3/'), 'rate: list jumps to the tapped player');
   assert(Object.values(db.votes).includes(7), 'rate: vote sent');
+  // Back home: how far I got and what's left, never a level.
+  await vp.goto(base);
+  await rc.getByText(/^דירגת \d/).waitFor({ timeout: 10000 }).catch(() => {});
+  const rated = Object.keys(db.votes).length;
+  const t = (await rc.innerText()).replace(/\s+/g, ' ');
+  const m = /דירגת (\d+) מתוך (\d+) עוד (\S+) והכוחות יהיו מדויקים יותר/.exec(t);
+  assert(m && Number(m[1]) === rated && (Number(m[2]) - rated === 1 ? m[3] === 'אחד' : Number(m[3]) === Number(m[2]) - rated), `player home: progress line (${t})`);
+  assert(!/\b[1-9]\.5\b|רמה/.test(t), 'player home: no level on the card');
+  assert(await rc.getByRole('progressbar').isVisible(), 'player home: progress bar');
+  assert((await rc.getByRole('button').innerText()) === 'להמשיך', 'player home: "להמשיך"');
   await vctx.close();
   console.log('rate: back + all players');
 }

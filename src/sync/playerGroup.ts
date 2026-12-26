@@ -89,6 +89,20 @@ export function rateCard(pub: PublicGroup | null, votes: Record<string, number>)
   return Object.keys(votes).length ? 'update' : 'rate';
 }
 
+/** How many of the friends I may rate I rated (v46): the home card's "דירגת 3 מתוך 14". Never a level. */
+export function rateProgress(pub: PublicGroup, votes: Record<string, number>): { done: number; total: number } {
+  const list = surveyList(pub);
+  return { done: list.filter((p) => votes[p.id] !== undefined).length, total: list.length };
+}
+
+/** The card's words for that progress: a title and one short line under it. */
+export function rateWords({ done, total }: { done: number; total: number }): { title: string; line: string; button: string } {
+  if (done === 0) return { title: 'רוצה לדרג את החברים?', line: 'הדירוג אנונימי ונכנס לממוצע', button: 'לדרג' };
+  if (done >= total) return { title: 'דירגת את כולם 💪', line: 'אפשר לעדכן מתי שרוצים', button: 'לעדכן' };
+  const left = total - done;
+  return { title: `דירגת ${done} מתוך ${total}`, line: `${left === 1 ? 'עוד אחד' : `עוד ${left}`} והכוחות יהיו מדויקים יותר`, button: 'להמשיך' };
+}
+
 /** Names on a live evening (tonight's list first, then the roster, then '?'). */
 export function liveName(data: LiveData, roster: { id: string; name: string }[], id: string): string {
   return data.players.find((p) => p.id === id)?.name ?? roster.find((p) => p.id === id)?.name ?? '?';
