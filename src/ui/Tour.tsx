@@ -73,8 +73,8 @@ export default function Tour({
     setPlaced(false);
     setReady(false);
     targets.current = null;
-    // The button wakes up after a moment, so the note gets read before "next".
-    const t = setTimeout(() => setReady(true), 1000);
+    const t0 = Date.now();
+    let t = 0;
     void (async () => {
       if (st.needs) await live.current.prepare?.(st.needs);
       if (off) return;
@@ -100,6 +100,9 @@ export default function Tour({
       targets.current = els;
       measure();
       setPlaced(true);
+      // A double tap on "הבנתי" mustn't skip this note too: taps in the first 250 ms after the last
+      // one are ignored. Nothing shows it: the button always looks ready.
+      t = window.setTimeout(() => setReady(true), Math.max(0, 250 - (Date.now() - t0)));
     })();
     return () => {
       off = true;
@@ -212,7 +215,7 @@ export default function Tour({
               <i key={k} className={k === i ? 'on' : ''} />
             ))}
           </span>
-          <button ref={nextRef} type="button" className={`coach-next ${ready ? '' : 'wait'}`} aria-disabled={!ready} onClick={next}>
+          <button ref={nextRef} type="button" className="coach-next" data-ready={ready || undefined} onClick={next}>
             {last ? 'יאללה, מתחילים' : 'הבנתי'}
           </button>
         </div>

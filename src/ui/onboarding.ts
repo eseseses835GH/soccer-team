@@ -24,23 +24,28 @@ export interface TourStep {
   needs?: 'teams' | 'match';
 }
 
-/** Organizer: on a demo group with the sample squad, across home → teams → match → home. */
+/** Organizer: on a demo group with the sample squad, across home → teams → match → home (v46: 5 steps). */
 export const ORG_STEPS: TourStep[] = [
-  { route: 'home', sel: ['ul.attend'], text: 'מסמנים מי הגיע היום' },
-  { route: 'home', sel: ['.size-row'], text: 'כמה שחקנים בכל קבוצה' },
+  { route: 'home', sel: ['.size-row', 'ul.attend'], text: 'מסמנים מי הגיע\nוכמה בכל קבוצה' },
   { route: 'home', sel: ['[data-tour="split"]'], text: 'לוחצים ״עושים כוחות״\nומקבלים קבוצות' },
-  { route: 'teams', sel: ['.teams .score'], text: 'כמה הכוחות שווים\n(100 = מושלם)', needs: 'teams' },
-  { route: 'teams', sel: ['.team .member'], text: 'נוגעים בשחקן ואז באחר\nכדי להחליף ביניהם', needs: 'teams' },
+  // The balance meter down to the first player: the swap hint and its little animation sit between them.
+  { route: 'teams', sel: ['.teams .score', '.team .member'], text: '100 = כוחות שווים.\nלהחלפה: נוגעים בשניים', needs: 'teams' },
   { route: 'match', sel: ['.match .clock', '.match .pitch'], text: 'שעון ותוצאה.\nהמנצחת נשארת לשחק', needs: 'match' },
-  { route: 'home', sel: ['[data-tour="players"]', '.topbar .help-btn'], text: 'כאן מוסיפים שחקנים,\nושאלות בעזרה' },
+  { route: 'home', sel: ['[data-tour="players"]'], text: 'כאן מוסיפים שחקנים\nומדרגים אותם' },
 ];
+
+/** The place on a player's home where he starts or takes over the evening ("ערב חדש" / "לנהל מהטלפון שלי"). */
+const RUN_TEXT = 'גם אתה יכול לנהל ערב.\nהמארגן רואה גם דירוגים';
 
 /** Player: his home only; steps whose element isn't there are left out. */
 export const PLAYER_STEPS: TourStep[] = [
   { route: 'home', sel: ['[data-tour="tonight"]'], text: 'כאן רואים את הערב\nואת הקבוצות' },
-  { route: 'home', sel: ['[data-tour="rate"]'], text: 'מדרגים את החברים,\nבעילום שם' },
-  { route: 'home', sel: ['[data-tour="cards"]'], text: 'הקלפים של כולם' },
-  { route: 'home', sel: ['[data-tour="me"]'], text: 'הקלף שלך\nוהיסטוריית המשחקים' },
+  // One of these two is there: no evening → "ערב חדש"; an evening on → "לנהל מהטלפון שלי".
+  { route: 'home', sel: ['[data-tour="tonight"] .empty .btn-primary'], text: RUN_TEXT },
+  { route: 'home', sel: ['[data-tour="tonight"] .run-ctl'], text: RUN_TEXT },
+  { route: 'home', sel: ['[data-tour="rate"]'], text: 'מדרגים חברים, בעילום שם.\nככה הכוחות יוצאים שווים' },
+  { route: 'home', sel: ['[data-tour="cards"]'], text: 'הקלפים של כולם.\nכאן גם מעצבים את שלך' },
+  { route: 'home', sel: ['[data-tour="me"]'], text: 'הדף שלך\nוהיסטוריית המשחקים' },
 ];
 
 export const stepsFor = (k: TourKind) => (k === 'org' ? ORG_STEPS : PLAYER_STEPS);
