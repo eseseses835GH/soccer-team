@@ -25,6 +25,8 @@ import { GuestSheet } from './GuestSheet';
 import { GUEST_ERROR } from './LateSheet';
 import { withEvening, type EveningRules } from '../state/evening';
 import { EveningSheet } from './EveningSheet';
+import { kickOff } from '../match/match';
+import { playWhistle } from './sounds';
 
 const pickKey = (gid: string) => `kochot:pick:${gid}`;
 
@@ -120,7 +122,9 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
     const edit = (a: Action) => setTeams((t) => (t ? { ...t, result: reducer({ ...state, settings, result: t.result }, a).result ?? t.result } : t));
     const start = () => {
       const now = Date.now();
-      runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result: { ...result, createdAt: now }, match: null, dayAt: now });
+      // v46: the first match's clock starts with the tap (and the kick-off whistle).
+      runner.startNew({ ...state, settings, presentIds: [...result.playerIds, ...result.subIds], result: { ...result, createdAt: now }, match: kickOff(result.numTeams, now), dayAt: now });
+      playWhistle(settings.goalSound, 'start');
       clearDraft(localKV, gid);
       onClose();
     };
@@ -150,7 +154,7 @@ export function NewEvening({ gid, onClose }: { gid: string; onClose(): void }) {
         )}
         <div className="dock">
           <button type="button" className="btn btn-hero btn-block" onClick={start}>
-            התחלת משחק
+            יאללה, למשחק
           </button>
           <div className="row-2">
             <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void split(teams)}>

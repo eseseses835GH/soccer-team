@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ATTR_KEYS, evaluate } from '../engine';
 import { ATTR_LABELS } from '../i18n';
-import { gkCount, keeperAt, shiftOf, startSession } from '../match/match';
+import { gkCount, keeperAt, kickOff, shiftOf } from '../match/match';
+import { playWhistle } from './sounds';
 import { teamMembers } from '../state/history';
 import { engineOptions, noGKIds, teamLook, withNoGK, type AppState, type GameResult, type Player } from '../state/model';
 import { isResultStale, useStore } from '../state/store';
@@ -139,8 +140,13 @@ export function TeamsScreen() {
     notify(file ? (copied ? 'התמונה נשמרה והטקסט הועתק' : 'התמונה נשמרה') : copied ? 'הטקסט הועתק' : 'השיתוף לא זמין כאן');
   };
 
+  /** v46: "יאללה, למשחק" starts the first match's clock too (with the kick-off whistle, inside the tap). */
   const startMatch = () => {
-    if (!state.match) dispatch({ type: 'setMatch', match: startSession(k), now: Date.now() });
+    if (!state.match) {
+      const now = Date.now();
+      dispatch({ type: 'setMatch', match: kickOff(k, now), now });
+      playWhistle(state.settings.goalSound, 'start');
+    }
     go('match');
   };
 
@@ -194,7 +200,7 @@ export function TeamsScreen() {
 
       <div className="dock">
         <button type="button" className="btn btn-hero btn-block" onClick={startMatch}>
-          <Icon name="timer" /> {state.match ? 'חזרה למשחק' : 'התחלת משחק'}
+          <Icon name="timer" /> {state.match ? 'חזרה למשחק' : 'יאללה, למשחק'}
         </button>
         <div className="row-2">
           <button type="button" className="btn btn-quiet" onClick={share}>

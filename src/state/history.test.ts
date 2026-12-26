@@ -131,9 +131,9 @@ describe('evening record', () => {
     const s = baseState();
     expect(hasEveningData(s.match, T0)).toBe(false);
     expect(buildEvening({ match: s.match!, result: s.result!, players, bibs: [], now: T0 })).toBeNull();
-    const m = addGoal(s.match!, 1, T0 + 5);
+    const m = addGoal(s.match!, 1, T0 + 5); // v46: the goal starts the clock
     const rec = buildEvening({ match: m, result: s.result!, players, bibs: [], now: T0 + 10 })!;
-    expect(rec.matches).toEqual([{ a: 0, b: 1, goalsA: 0, goalsB: 1, goals: [{ team: 1 }], sides: [['a', 'b'], ['c', 'd']], ms: 0, endedAt: T0 + 5 }]);
+    expect(rec.matches).toEqual([{ a: 0, b: 1, goalsA: 0, goalsB: 1, goals: [{ team: 1 }], sides: [['a', 'b'], ['c', 'd']], ms: 5, endedAt: T0 + 5 }]);
     expect(rec.teams[0].bib).toBe('');
   });
 });

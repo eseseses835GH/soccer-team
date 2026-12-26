@@ -12,11 +12,9 @@ import {
   endOnPenalties,
   addDrawExtraTime,
   inDrawExtraTime,
-  GK_EVERY_GAME,
   gkCount,
   keeperAt,
   loserOf,
-  nextKeeper,
   pickKeeper,
   rotation,
   shiftOf,
@@ -46,6 +44,8 @@ import { BorrowCard } from './BorrowCard';
 import { inProgress } from '../state/leave';
 import { Sheet, Stepper, Toggle } from './components';
 import { GoalBurst } from './GoalBurst';
+import { ResultMoment } from './ResultMoment';
+import { resultText, type ResultText } from './resultText';
 import { EveningSheet } from './EveningSheet';
 import { withEvening } from '../state/evening';
 import { Icon } from './icons';
@@ -123,8 +123,8 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const [shuffleNo, setShuffleNo] = useState(() => loadJSON<string>(SHUFFLE_NO));
   /** "מי בשער?" open for this team. */
   const [gkPick, setGkPick] = useState<number | null>(null);
-  /** The match end (history length) that offers "להחליף שוערים?"; asked once. */
-  const [gkAsk, setGkAsk] = useState<number | null>(null);
+  /** v46: the result of the match that just ended, shown for two seconds. */
+  const [moment, setMoment] = useState<{ id: number; text: ResultText; colors: string[] } | null>(null);
   const soundOn = useRef(true);
   soundOn.current = state.settings.goalSound !== 'off';
   // After a reload the time-up whistle has no tap of its own: unlock audio on any tap first.
@@ -215,9 +215,14 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     const nameOf = (id: string | null) => (id ? (byId.get(id)?.name ?? '') : '');
     return { now: nameOf(k.now), next: nameOf(k.next) };
   };
-  /** After a match: offer the next keeper for the two teams that played (house rule at some venues). */
-  const offerNextKeeper = (next: MatchState) => {
-    if (rotate && every !== GK_EVERY_GAME && [a, b].some((t) => rotation(members(t), noGK).length > 1)) setGkAsk(next.history.length);
+  /** v46: the result moment for the match that just ended (replaces the old toast and "להחליף שוערים?"). */
+  const showResult = (next: MatchState) => {
+    const h = next.history[next.history.length - 1];
+    if (!h) return;
+    const inTeam = next.onPitch.find((t) => t !== h.a && t !== h.b) ?? null;
+    const text = resultText(h, inTeam, (t) => teamLook(state.settings, t));
+    const colors = text.winner === null ? [teamLook(state.settings, h.a).color, teamLook(state.settings, h.b).color] : [teamLook(state.settings, text.winner).color];
+    setMoment({ id: Date.now(), text, colors });
   };
   const counts = new Array<number>(k).fill(0);
   r.assignment.forEach((t) => counts[t]++);
@@ -256,15 +261,10 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const lengthLabel = limitMin === null ? 'בלי הגבלת זמן' : `${limitMin} דק׳${added ? ` (${addedText})` : ''}`;
 
   const finish = (out: number) => {
-    const outLook = teamLook(state.settings, out);
     const next = endMatch(m, out, Date.now());
     set(next);
-    offerNextKeeper(next);
     setDrawAsk(false);
-    if (m.queue.length) {
-      const inLook = teamLook(state.settings, m.queue[0]);
-      notify(`${outLook.the} ${verb(outLook, 'יוצאים', 'יוצאת')} · ${verb(inLook, 'נכנסים', 'נכנסת')} ${inLook.the}`);
-    }
+    showResult(next);
   };
   const end = () => {
     if (whistled.current !== matchKey) {
@@ -278,18 +278,10 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   /** A plain draw: with a queue, ask who leaves; with two teams nobody leaves. */
   const plainDraw = () => (m.queue.length ? setDrawAsk('leave') : finish(a));
   const finishOnPens = (winner: number) => {
-    const loserT = winner === a ? b : a;
     const next = endOnPenalties(m, winner, Date.now());
     set(next);
-    offerNextKeeper(next);
     setDrawAsk(false);
-    const w = teamLook(state.settings, winner);
-    const won = `${w.the} ${verb(w, 'ניצחו', 'ניצחה')} בפנדלים`;
-    if (m.queue.length) {
-      const out = teamLook(state.settings, loserT);
-      const next = teamLook(state.settings, m.queue[0]);
-      notify(`${won} · ${out.the} ${verb(out, 'יוצאים', 'יוצאת')} · ${verb(next, 'נכנסים', 'נכנסת')} ${next.the}`);
-    } else notify(won);
+    showResult(next);
   };
 
   // Between matches (one played, the next not started): a shuffle may be offered.
@@ -297,12 +289,6 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const streak = between ? shuffleSuggestion(m.history) : null;
   const streakKey = streak ? `${r.createdAt}:${streak.team}:${streak.from}:${streak.wins}` : '';
   const suggest = !!streak && shuffleNo !== streakKey;
-  const last = m.history[m.history.length - 1];
-  const askGk = between && !!last && gkAsk === m.history.length;
-  const acceptNextKeeper = () => {
-    set(nextKeeper(m, [last.a, last.b], members, noGK));
-    setGkAsk(null);
-  };
   const shuffle = async () => {
     setShuffleAsk(false);
     if (shuffling) return;
@@ -349,7 +335,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
       )}
       <div className="clock-ctrl">
         <button type="button" className="btn btn-primary" onClick={startStop}>
-          <Icon name={running ? 'pause' : 'play'} size={20} /> {running ? 'עצירה' : elapsed > 0 ? 'המשך' : 'התחלה'}
+          <Icon name={running ? 'pause' : 'play'} size={20} /> {running ? 'עצירה' : elapsed > 0 ? 'המשך' : 'יאללה'}
         </button>
         {elapsed > 0 && (
           <button type="button" className="btn btn-quiet" onClick={() => set(resetClock(m))} aria-label="איפוס שעון">
@@ -458,20 +444,6 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
       {leaving && <LeaveSheet onClose={() => setLeaving(false)} mode={runner ? 'runner' : undefined} />}
       {editing && runner && !inProgress(m) && <RunnerTeamsSheet onClose={() => setEditing(false)} />}
 
-
-      {askGk && (
-        <div className="notice tip" role="status">
-          <p>להחליף שוערים?</p>
-          <div className="row-2">
-            <button type="button" className="btn btn-small btn-primary" onClick={acceptNextKeeper}>
-              להחליף
-            </button>
-            <button type="button" className="btn btn-small btn-quiet" onClick={() => setGkAsk(null)}>
-              לא
-            </button>
-          </div>
-        </div>
-      )}
 
       {suggest && streak && (
         <div className="notice tip" role="status">
@@ -635,6 +607,8 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
           </ul>
         </Sheet>
       )}
+
+      {moment && <ResultMoment key={moment.id} text={moment.text} colors={moment.colors} onDone={() => setMoment(null)} />}
 
       {burst && <GoalBurst key={burst.id} color={teamLook(state.settings, burst.team).color} onDone={() => setBurst(null)} />}
 

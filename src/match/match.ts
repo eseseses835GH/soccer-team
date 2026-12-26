@@ -167,12 +167,22 @@ export function score(m: MatchState): [number, number] {
   return [m.goals.filter((g) => g.team === a).length, m.goals.filter((g) => g.team === b).length];
 }
 
+/**
+ * A goal. A goal on a clock that never started means the match is on (v46: people score and forget
+ * the clock): the clock starts with it, so the match can always be ended. A paused clock stays paused.
+ */
 export function addGoal(m: MatchState, team: number, now: number, scorerId?: string): MatchState {
   if (!m.onPitch.includes(team)) return m;
   const other = m.onPitch[0] === team ? m.onPitch[1] : m.onPitch[0];
   const conceded = [...m.conceded];
   conceded[other]++;
-  return { ...m, goals: [...m.goals, { team, scorerId, at: now }], conceded };
+  const fresh = !m.clock.running && m.clock.elapsedMs === 0;
+  return { ...m, goals: [...m.goals, { team, scorerId, at: now }], conceded, ...(fresh ? { clock: { running: true, startedAt: now, elapsedMs: 0 } } : {}) };
+}
+
+/** The match of the evening's start button: a new session with the clock already running (v46). */
+export function kickOff(numTeams: number, now: number): MatchState {
+  return startClock(startSession(numTeams), now);
 }
 
 export function setLastScorer(m: MatchState, scorerId: string | undefined): MatchState {
