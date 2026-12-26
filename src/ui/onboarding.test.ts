@@ -33,13 +33,21 @@ describe('shouldInviteCard', () => {
 
 describe('steps', () => {
   it('the organizer tour walks home → teams → match → home', () => {
-    expect(ORG_STEPS.map((s) => s.route)).toEqual(['home', 'home', 'home', 'teams', 'teams', 'match', 'home']);
+    expect(ORG_STEPS.map((s) => s.route)).toEqual(['home', 'home', 'teams', 'match', 'home']);
     expect(ORG_STEPS[ORG_STEPS.length - 1].sel).toContain('[data-tour="players"]');
   });
   it('keeps only the steps on the page, in order', () => {
     const on = new Set(['[data-tour="tonight"]', '[data-tour="me"]']);
     expect(availableSteps(PLAYER_STEPS, (s) => on.has(s)).map((s) => s.sel![0])).toEqual(['[data-tour="tonight"]', '[data-tour="me"]']);
     expect(availableSteps([{ route: 'home', text: 'x' }], () => false)).toHaveLength(1);
+  });
+  it('player: one "run it from your phone" step, whichever control is there, and never a level', () => {
+    const run = PLAYER_STEPS.filter((s) => s.text.startsWith('גם אתה יכול לנהל'));
+    expect(run).toHaveLength(2);
+    const noEvening = new Set(['[data-tour="tonight"]', '[data-tour="tonight"] .empty .btn-primary', '[data-tour="me"]']);
+    expect(availableSteps(PLAYER_STEPS, (s) => noEvening.has(s)).filter((s) => run.includes(s))).toHaveLength(1);
+    expect(PLAYER_STEPS.find((s) => s.sel?.[0] === '[data-tour="cards"]')!.text).toContain('מעצבים');
+    for (const s of PLAYER_STEPS) expect(s.text).not.toMatch(/רמה|רמות/);
   });
   it('short notes: at most two lines', () => {
     for (const s of [...ORG_STEPS, ...PLAYER_STEPS]) {
