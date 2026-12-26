@@ -229,5 +229,9 @@ export async function loginInSheet(pg) {
   await sheet.getByLabel('מייל', { exact: true }).fill('test@example.test');
   await sheet.getByLabel('סיסמה', { exact: true }).fill('test-only-pass');
   await sheet.getByRole('button', { name: 'כניסה', exact: true }).click();
-  await sheet.waitFor({ state: 'detached', timeout: 10000 });
+  // An error under the form (e.g. "מייל או סיסמה שגויים": the request missed the mock) fails at once, saying so.
+  const err = sheet.getByRole('alert');
+  const quiet = (p) => p.then(() => true, () => false);
+  await Promise.race([quiet(sheet.waitFor({ state: 'detached', timeout: 10000 })), quiet(err.waitFor({ timeout: 10000 }))]);
+  if (await sheet.isVisible()) throw new Error(`loginInSheet: the login sheet stayed open: ${await err.innerText().catch(() => '?')}`);
 }

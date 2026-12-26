@@ -382,8 +382,10 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
               </span>
             </button>
             <nav className="top-actions" aria-label="תפריט">
-              {/* Game history lives in "הדף שלי" (the avatar); logged out there is no such page, so it stays here. */}
-              {!sync.profile && state.history.length > 0 && (
+              {/* Game history lives in "הדף שלי" (the avatar); logged out there is no such page, so it stays here.
+                  Not while a stored login is still being read (the first moments of every open): it would
+                  flash here and give way to the avatar. */}
+              {(sync.email === false || !sync.configured) && state.history.length > 0 && (
                 <button type="button" className="icon-btn" aria-label="היסטוריית משחקים" onClick={() => go('history')}>
                   <Icon name="history" />
                 </button>

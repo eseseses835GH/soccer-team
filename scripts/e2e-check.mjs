@@ -61,6 +61,12 @@ async function teamsLogin(pg) {
   if (!(await sheet.isVisible())) return;
   const c = pg.context();
   if (!pg.__cloud && !c.__cloud) {
+    // The app's service worker is already running here (it took over on the first load), and a route
+    // added after it started misses some of the page's requests: the login went to the real server
+    // ~1 in 4 runs ("מייל או סיסמה שגויים", the sheet never closed). This page's requests skip it.
+    pg.__cdp = await c.newCDPSession(pg);
+    await pg.__cdp.send('Network.enable');
+    await pg.__cdp.send('Network.setBypassServiceWorker', { bypass: true });
     await cloudRoutes(c, cloudServer());
     await c.route(/supabase\.co\/rest\/v1\/rpc\/create_group/, (r) => r.abort('internetdisconnected'));
   }
@@ -342,8 +348,16 @@ await page.evaluate(() => {
   s.dayAt = Date.now() - 13 * 3600 * 1000;
   localStorage.setItem(key, JSON.stringify(s));
 });
+// v46: while the stored login is read (every open), the top bar doesn't flash the history icon before the avatar.
+await ctx.addInitScript(() => {
+  new MutationObserver(() => {
+    if (document.querySelector('.top-actions [aria-label="היסטוריית משחקים"]')) window.__histFlash = true;
+  }).observe(document, { subtree: true, childList: true });
+});
 await page.goto(base + '#home');
 await page.reload();
+await page.getByRole('button', { name: 'הדף שלי' }).waitFor({ timeout: 5000 });
+assert(!(await page.evaluate(() => window.__histFlash)), 'logged in: the history icon flashed in the top bar while the login loaded');
 assert(await page.getByText(/^0$/).first().isVisible(), 'attendance reset');
 assert(await page.getByRole('button', { name: /כמו בפעם הקודמת/ }).isVisible(), 'same-as-last offered');
 // …is saved to the history by the new-day reset. Logged in now (the split asked): no history icon in
@@ -358,6 +372,19 @@ assert((await page.locator('.history .ev-list li').count()) === 2, 'new-day rese
 await back();
 await page.waitForFunction(() => location.hash === '#me');
 await back();
+// Logged out, the same history stays one tap away in the top bar.
+{
+  const saved = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => /^kochot:(groups|group:)/.test(k)).map((k) => [k, localStorage.getItem(k)])));
+  const lc = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await lc.addInitScript((kv) => {
+    if (!localStorage.getItem('kochot:groups')) for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v);
+  }, saved);
+  const lp = await lc.newPage();
+  await lp.goto(base + '#home');
+  await lp.locator('.top-actions').getByRole('button', { name: 'היסטוריית משחקים' }).waitFor({ timeout: 5000 }).catch(() => errors.push('logged out: the history icon is in the top bar'));
+  assert(!(await lp.getByRole('button', { name: 'הדף שלי' }).count()), 'logged out: no avatar');
+  await lc.close();
+}
 
 // 10. Backup file → restore on another phone (players screen → "ייבוא רשימה"). The roster link is gone
 // from Settings (v8), but an old #import= link that was already sent still opens.
@@ -1613,6 +1640,8 @@ await mob.getByRole('button', { name: 'ביטול' }).tap();
   const before18 = await resultAt();
   await loginInSheet(gp);
   await gp.waitForURL(/#teams/, { timeout: 5000 }).catch(() => errors.push('gate: on to the teams after logging in'));
+  // The address changes in the same tap; the new teams are saved right after React renders them.
+  await gp.waitForFunction((b) => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)).result?.createdAt !== b, before18, { timeout: 3000 }).catch(() => {});
   assert((await resultAt()) !== before18, 'gate: new teams made after logging in');
   await gp.waitForFunction(() => JSON.parse(localStorage.getItem('kochot:groups')).groups[0].synced, null, { timeout: 5000 }).catch(() => {});
   assert(gs.calls.filter((c) => c.rpc === 'create_group').length === 1, 'gate: the local group is uploaded after the login');
