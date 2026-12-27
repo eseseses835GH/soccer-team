@@ -44,8 +44,9 @@ import { BorrowCard } from './BorrowCard';
 import { inProgress } from '../state/leave';
 import { Sheet, Stepper, Toggle } from './components';
 import { GoalBurst } from './GoalBurst';
-import { ResultMoment } from './ResultMoment';
-import { resultText, type ResultText } from './resultText';
+import { showResultMoment } from './ResultMoment';
+import { resultText } from './resultText';
+import { takeEndRequest } from './gameOn';
 import { EveningSheet } from './EveningSheet';
 import { withEvening } from '../state/evening';
 import { Icon } from './icons';
@@ -123,8 +124,6 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
   const [shuffleNo, setShuffleNo] = useState(() => loadJSON<string>(SHUFFLE_NO));
   /** "מי בשער?" open for this team. */
   const [gkPick, setGkPick] = useState<number | null>(null);
-  /** v46: the result of the match that just ended, shown for two seconds. */
-  const [moment, setMoment] = useState<{ id: number; text: ResultText; colors: string[] } | null>(null);
   const soundOn = useRef(true);
   soundOn.current = state.settings.goalSound !== 'off';
   // After a reload the time-up whistle has no tap of its own: unlock audio on any tap first.
@@ -193,6 +192,12 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     return suggestWeakeningSwap(players, r.assignment, r.numTeams, dom, engineOptions(state.settings), state.constraints, c.sort((x, y) => y - x));
   }, [dom, r, byId, state.settings, state.constraints]);
 
+  /** "לסיום המשחק" from a re-split while a game is on (gameOn.ts): the end flow runs once the screen opens. */
+  const endRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (takeEndRequest()) endRef.current?.();
+  }, []);
+
   if (!m || !r) return null;
 
   const set = (next: MatchState) => dispatch({ type: 'setMatch', match: next, now: Date.now() });
@@ -222,7 +227,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     const inTeam = next.onPitch.find((t) => t !== h.a && t !== h.b) ?? null;
     const text = resultText(h, inTeam, (t) => teamLook(state.settings, t));
     const colors = text.winner === null ? [teamLook(state.settings, h.a).color, teamLook(state.settings, h.b).color] : [teamLook(state.settings, text.winner).color];
-    setMoment({ id: Date.now(), text, colors });
+    showResultMoment(text, colors);
   };
   const counts = new Array<number>(k).fill(0);
   r.assignment.forEach((t) => counts[t]++);
@@ -275,6 +280,7 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
     if (loser !== null) return finish(loser);
     setDrawAsk('pens');
   };
+  endRef.current = () => inProgress(m) && end();
   /** A plain draw: with a queue, ask who leaves; with two teams nobody leaves. */
   const plainDraw = () => (m.queue.length ? setDrawAsk('leave') : finish(a));
   const finishOnPens = (winner: number) => {
@@ -608,8 +614,6 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
         </Sheet>
       )}
 
-      {moment && <ResultMoment key={moment.id} text={moment.text} colors={moment.colors} onDone={() => setMoment(null)} />}
-
       {burst && <GoalBurst key={burst.id} color={teamLook(state.settings, burst.team).color} onDone={() => setBurst(null)} />}
 
       {drawAsk === 'pens' && (
@@ -681,7 +685,18 @@ export function MatchScreen({ runner }: { runner?: { onRelease(): void; onEnd():
               </li>
             )}
           </ul>
-          <button type="button" className="btn btn-primary btn-block" onClick={() => setNewTeams(false)}>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => {
+              setNewTeams(false);
+              // v46: "יאללה" under the new teams kicks the next match off, like every other "יאללה".
+              if (!inProgress(m)) {
+                set(startClock(m, Date.now()));
+                playWhistle(state.settings.goalSound, 'start');
+              }
+            }}
+          >
             יאללה
           </button>
         </Sheet>

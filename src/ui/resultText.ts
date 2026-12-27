@@ -1,5 +1,6 @@
 import { matchWinner, type MatchRecord } from '../match/match';
-import { verb, type TeamLook } from '../state/model';
+import { bibLook, verb, type TeamLook } from '../state/model';
+import type { LiveData } from '../sync/live';
 
 /** What the after-game moment says (v46): who won and by how much, who stays and who comes on. */
 export interface ResultText {
@@ -37,4 +38,28 @@ export function resultText(h: Pick<MatchRecord, 'a' | 'b' | 'goalsA' | 'goalsB' 
     score: `${wg}:${lg}`,
     sub: inTeam === null ? '' : `${verb(w, 'נשארים', 'נשארת')} · ${comes}`,
   };
+}
+
+/** What a watching phone last saw of the live evening: its teams and how many matches had finished. */
+export interface LiveSeen {
+  createdAt: number | undefined;
+  played: number;
+}
+
+export const liveSeen = (d: Pick<LiveData, 'createdAt' | 'match'> | null | undefined): LiveSeen | null => (d ? { createdAt: d.createdAt, played: d.match?.played.length ?? 0 } : null);
+
+/**
+ * v46: a phone that watches the evening (a player's, or an organizer's while another phone runs it)
+ * shows the result moment too when a match ends there: the same teams, one more finished match.
+ * Nothing on the first sight of the evening, after a shuffle (new teams) or when several came at once
+ * (the phone was away: old news).
+ */
+export function liveResult(prev: LiveSeen | null, d: Pick<LiveData, 'createdAt' | 'match' | 'teams'>): { text: ResultText; colors: string[] } | null {
+  const m = d.match;
+  if (!prev || !m || prev.createdAt !== d.createdAt || m.played.length !== prev.played + 1) return null;
+  const h = m.played[m.played.length - 1];
+  const look = (t: number) => bibLook(d.teams[t]?.bib, t);
+  const inTeam = m.onPitch.find((t) => t !== h.a && t !== h.b) ?? null;
+  const text = resultText({ ...h, out: h.out ?? null }, inTeam, look);
+  return { text, colors: text.winner === null ? [look(h.a).color, look(h.b).color] : [look(text.winner).color] };
 }

@@ -1,6 +1,6 @@
 // A player's main screen (read-only): tonight's evening live, a rating card when allowed, and
 // "who are you?" the first time. DECISIONS → "Players and live evening — player side (v10)".
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bibLook, verb, type TeamLook } from '../state/model';
 import { LocalStore, localKV, useGroups, useStore } from '../state/store';
 import { clearDraft, loadDraft, saveDraft } from '../sync/eveningDraft';
@@ -15,6 +15,8 @@ import { Empty, PositionBadges, Sheet } from './components';
 import { GkOrderButton, GkOrderSheet, useGkOrderSheet } from './GkOrder';
 import { MatchScreen } from './MatchScreen';
 import { NewEvening } from './PlayerEvening';
+import { showResultMoment } from './ResultMoment';
+import { liveResult, liveSeen } from './resultText';
 import type { PublicPlayer } from '../sync/players';
 import { splitApi } from '../sync/splitRemote';
 import { SyncError } from '../sync/supabase';
@@ -422,6 +424,13 @@ export function LiveView({
   const rotate = data.rules?.gkRotate !== false;
   const [gkOpen, setGkOpen] = useGkOrderSheet(rotate, `p${data.createdAt}`);
   const showKeeper = !!m || !rotate;
+  // v46: a match that ends on the running phone shows its result here too.
+  const seen = useRef(liveSeen(data));
+  useEffect(() => {
+    const res = liveResult(seen.current, data);
+    seen.current = liveSeen(data);
+    if (res) showResultMoment(res.text, res.colors);
+  }, [data]);
 
   return (
     <div className="live">

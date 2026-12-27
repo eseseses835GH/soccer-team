@@ -251,10 +251,11 @@ const pitch = await page.locator('.side h2').allInnerTexts();
 assert(pitch[0] !== 'קבוצה 1' || pitch[1] !== 'קבוצה 2', `after a loss the pitch should change: ${pitch}`);
 assert(await page.getByText('טבלת הערב').isVisible(), 'standings shown');
 await page.getByRole('button', { name: /לקבוצות/ }).click();
-assert(await page.getByRole('button', { name: /חזרה למשחק/ }).isVisible(), 'match continues');
+// v46: between matches the teams screen kicks the next one off (no "חזרה למשחק" before it started).
+assert(await page.getByRole('button', { name: /יאללה, למשחק/ }).isVisible(), 'match continues');
 
 // 7b. One more match with a scorer, then "end the evening" → summary → history.
-await page.getByRole('button', { name: /חזרה למשחק/ }).click();
+await page.getByRole('button', { name: /יאללה, למשחק/ }).click();
 await kick(page);
 for (let i = 0; i < 2; i++) {
   await page.getByRole('button', { name: '+ גול' }).first().click();
@@ -612,7 +613,7 @@ writeFileSync(backupFile, await page.evaluate(() => {
   assert(!after.presentIds.includes(goneId), 'off today’s attendance');
   assert(JSON.stringify(after.match.history) === JSON.stringify(before.match.history), 'history unchanged');
   // The evening goes on.
-  await pg.getByRole('button', { name: /חזרה למשחק/ }).click();
+  await pg.getByRole('button', { name: /חזרה למשחק|יאללה, למשחק/ }).click();
   await kick(pg);
   await pg.getByRole('button', { name: '+ גול' }).first().click();
   await pg.getByRole('button', { name: 'דילוג' }).click();
@@ -4300,7 +4301,7 @@ for (const look of [
     await vp.waitForTimeout(400);
     await vp.screenshot({ path: `${shots}/result-${look.name}.png` });
   }
-  await mo.waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push(`${tag}: the result moment did not go by itself`));
+  await mo.waitFor({ state: 'detached', timeout: 4000 }).catch(() => errors.push(`${tag}: the result moment did not go by itself`));
   assert((await vp.locator('.match-no').innerText()) === 'משחק 2', `${tag}: on to the next match`);
   assert(!(await vp.locator('.notice', { hasText: 'להחליף שוערים?' }).count()), `${tag}: no keeper question`);
   // The next match waits for "יאללה"; a goal on its idle clock starts it, and it can be ended.
@@ -4330,6 +4331,166 @@ for (const look of [
   assert(!(await mo.count()), `${tag}: a tap closes the result moment`);
   assert((await vp.locator('.match-no').innerText()) === 'משחק 3', `${tag}: on to match 3`);
   await vc.close();
+}
+
+// v46 match fixes (owner, live site): (A) "יאללה, למשחק" from the teams screen must start the clock
+// also when a session is already there but its match never started (the next match, a shuffle's
+// session); "חזרה למשחק" only while a game is on. (B) the result card shows after every finished
+// game, for 3 s — also on a phone that watches the evening, and when the match is ended from the
+// re-split confirm. (C) a goal on a paused clock resumes it. (D) a re-split while a game is on asks
+// first ("קודם מסיימים את המשחק", with the score) and leads to ending it.
+{
+  const shots = process.env.MATCHFIX_SHOTS;
+  const state = (pg) => pg.evaluate(() => JSON.parse(localStorage.getItem(`kochot:group:${JSON.parse(localStorage.getItem('kochot:groups')).currentId}`)));
+  const goal = async (pg, i = 0) => {
+    await pg.getByRole('button', { name: '+ גול' }).nth(i).click();
+    await pg.getByRole('dialog').getByRole('button', { name: 'דילוג' }).click();
+  };
+  const evening = async (size) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', locale: 'he-IL' });
+    const p = await c.newPage();
+    p.on('pageerror', (e) => errors.push(`v46 ${size}: ${e.message}`));
+    await p.goto(base);
+    await p.getByRole('button', { name: 'לנסות עם סגל לדוגמה' }).click();
+    await p.goto(base + '#home');
+    if (!(await p.getByRole('button', { name: 'עושים כוחות' }).isEnabled())) await p.getByRole('button', { name: /^כולם$/ }).click();
+    await p.getByRole('radiogroup', { name: 'כמה בקבוצה' }).getByRole('radio', { name: String(size) }).click();
+    await p.getByRole('button', { name: 'עושים כוחות' }).click();
+    await teamsLogin(p);
+    await p.waitForSelector('.team');
+    return { c, p };
+  };
+
+  // Three teams (14 players, 5 a side).
+  {
+    const { c, p } = await evening(5);
+    const tag = 'v46 3 teams';
+    assert((await p.locator('.team').count()) === 3, `${tag}: three teams`);
+    await p.getByRole('button', { name: 'יאללה, למשחק' }).click();
+    await goal(p);
+    // D: a game is on → back on the teams screen, "הגרלה מחדש" asks first, with the score.
+    await p.getByRole('button', { name: 'לקבוצות' }).click();
+    assert(await p.getByRole('button', { name: 'חזרה למשחק' }).isVisible(), `${tag}: "חזרה למשחק" while a game is on`);
+    const split0 = JSON.stringify((await state(p)).result.assignment);
+    await p.getByRole('button', { name: 'הגרלה מחדש' }).click();
+    const on = p.getByRole('dialog', { name: 'קודם מסיימים את המשחק' });
+    await on.waitFor({ timeout: 2000 }).catch(() => errors.push(`${tag}: no "קודם מסיימים את המשחק" on a re-split mid-game`));
+    assert((await on.locator('.game-on-goals').allInnerTexts()).join() === '1,0', `${tag}: the confirm shows the score (${await on.locator('.game-on-goals').allInnerTexts()})`);
+    if (shots) {
+      await p.waitForTimeout(400);
+      await p.screenshot({ path: `${shots}/reshuffle-confirm.png` });
+    }
+    await on.getByRole('button', { name: 'ביטול' }).click();
+    let st = await state(p);
+    assert(JSON.stringify(st.result.assignment) === split0 && st.match.goals.length === 1 && st.match.clock.running, `${tag}: "ביטול" keeps the teams and the game`);
+    // The stale-teams notice and home's "חלוקה מחדש" ask the same.
+    await p.goto(base + '#home');
+    await p.getByRole('button', { name: 'חלוקה מחדש' }).click();
+    assert(await on.isVisible(), `${tag}: home "חלוקה מחדש" mid-game asks to end the game first`);
+    await on.getByRole('button', { name: 'ביטול' }).click();
+    await p.goto(base + '#teams');
+    await p.getByRole('button', { name: 'הגרלה מחדש' }).click();
+    await on.getByRole('button', { name: 'לסיום המשחק' }).click();
+    // B: straight to the end of the game, and its result card (3 s, then it goes by itself).
+    const mo = p.locator('.result-moment');
+    await mo.waitFor({ timeout: 2000 }).catch(() => errors.push(`${tag}: "לסיום המשחק" didn't end the game with its result`));
+    const t0 = Date.now();
+    assert((await mo.locator('.result-score').innerText()) === '1:0' && /ניצח(ו|ה)$/.test(await mo.locator('.result-title').innerText()), `${tag}: the result card`);
+    assert(/^נשאר(ים|ת) · נכנס(ים|ת): /.test(await mo.locator('.result-sub').innerText()), `${tag}: stays / comes on`);
+    if (shots) {
+      await p.waitForTimeout(400);
+      await p.screenshot({ path: `${shots}/result-3-teams.png` });
+    }
+    await p.waitForTimeout(Math.max(0, 2500 - (Date.now() - t0)));
+    assert(await mo.isVisible(), `${tag}: the result card is still there after 2.5 s`);
+    await mo.waitFor({ state: 'detached', timeout: 2500 }).catch(() => errors.push(`${tag}: the result card did not go by itself`));
+    st = await state(p);
+    assert(st.match.history.length === 1 && st.match.history[0].goalsA + st.match.history[0].goalsB === 1, `${tag}: the score was saved as a finished game`);
+    assert(JSON.stringify(st.result.assignment) === split0, `${tag}: ending the game didn't reshuffle`);
+    // A: between games, the teams screen kicks the next match off (it used to say "חזרה למשחק" and only go back).
+    await p.getByRole('button', { name: 'לקבוצות' }).click();
+    assert(!(await p.getByRole('button', { name: 'חזרה למשחק' }).count()), `${tag}: no "חזרה למשחק" before the next match started`);
+    await p.getByRole('button', { name: 'יאללה, למשחק' }).click();
+    await p.getByRole('button', { name: 'עצירה' }).waitFor({ timeout: 2000 }).catch(() => errors.push(`${tag}: "יאללה, למשחק" between games didn't start the clock`));
+    assert((await p.locator('.match-no').innerText()) === 'משחק 2', `${tag}: on to match 2`);
+    // C: a goal on a paused clock resumes it.
+    await p.getByRole('button', { name: 'עצירה' }).click();
+    assert(await p.getByRole('button', { name: 'המשך' }).isVisible(), `${tag}: paused`);
+    await goal(p, 1);
+    assert(await p.getByRole('button', { name: 'עצירה' }).isVisible(), `${tag}: a goal on a paused clock resumes it`);
+    // A shuffle's new session: "יאללה" under the new teams kicks off.
+    await endMatch(p);
+    const link = p.locator('.match-links').getByRole('button', { name: 'שאפל' });
+    if (await link.isVisible()) {
+      await link.click();
+      await p.getByRole('dialog', { name: 'לעשות שאפל?' }).getByRole('button', { name: 'שאפל' }).click();
+    } else await p.locator('.notice').getByRole('button', { name: 'שאפל' }).click();
+    const fresh = p.getByRole('dialog', { name: 'קבוצות חדשות' });
+    await fresh.waitFor({ timeout: 5000 });
+    await fresh.getByRole('button', { name: 'יאללה' }).click();
+    assert(await p.getByRole('button', { name: 'עצירה' }).isVisible(), `${tag}: "יאללה" under the new teams starts the clock`);
+    // And a shuffle's session never started → from the teams screen "יאללה, למשחק" starts it.
+    await p.getByRole('button', { name: 'עצירה' }).click();
+    await p.locator('.clock-ctrl').getByRole('button', { name: 'איפוס שעון' }).click();
+    await p.getByRole('button', { name: 'לקבוצות' }).click();
+    await p.getByRole('button', { name: 'יאללה, למשחק' }).click();
+    assert(await p.getByRole('button', { name: 'עצירה' }).isVisible(), `${tag}: a reset match starts from the teams screen`);
+    // Reload mid-game, then end: the card still shows.
+    await p.reload();
+    await goal(p);
+    await p.getByRole('button', { name: 'סיום משחק' }).click();
+    await mo.waitFor({ timeout: 1500 }).catch(() => errors.push(`${tag}: no result card after a reload`));
+    await c.close();
+  }
+
+  // Two teams (14 players, 7 a side): the card is just the result; a draw on penalties too.
+  {
+    const { c, p } = await evening(7);
+    const tag = 'v46 2 teams';
+    assert((await p.locator('.team').count()) === 2, `${tag}: two teams`);
+    await p.getByRole('button', { name: 'יאללה, למשחק' }).click();
+    await goal(p, 1);
+    await goal(p, 1);
+    await goal(p, 0);
+    await p.waitForTimeout(1800); // the goal burst is gone
+    await p.getByRole('button', { name: 'סיום משחק' }).click();
+    const mo = p.locator('.result-moment');
+    await mo.waitFor({ timeout: 1500 }).catch(() => errors.push(`${tag}: no result card`));
+    assert((await mo.locator('.result-score').innerText()) === '2:1' && !(await mo.locator('.result-sub').count()), `${tag}: winner-first score, no "comes on" line`);
+    if (shots) {
+      await p.waitForTimeout(400);
+      await p.screenshot({ path: `${shots}/result-2-teams.png` });
+    }
+    await mo.click();
+    await goal(p);
+    await p.getByRole('button', { name: 'ביטול גול אחרון' }).click();
+    await p.getByRole('button', { name: 'סיום משחק' }).click();
+    const pens = p.getByRole('dialog', { name: 'תיקו. מי ניצחה בפנדלים?' });
+    await pens.locator('.pens-team').first().click();
+    await mo.waitFor({ timeout: 1500 }).catch(() => errors.push(`${tag}: no result card after penalties`));
+    assert(/בפנדלים$/.test(await mo.locator('.result-title').innerText()), `${tag}: penalties title`);
+    await c.close();
+  }
+
+  // A player's phone that watches the evening: a match that ends on the running phone shows its card here too.
+  if (SB_URL) {
+    const { ctx: wc, page: wp, db } = await playerContext(browser, { me: 'p3', canRate: false });
+    wp.on('pageerror', (e) => errors.push(`v46 watcher: ${e.message}`));
+    await wp.goto(base);
+    await wp.waitForSelector('.live');
+    await wp.waitForTimeout(500);
+    assert(!(await wp.locator('.result-moment').count()), 'v46 watcher: no card on the first sight of the evening');
+    const m = db.data.match;
+    m.played.push({ a: 0, b: 1, goalsA: 2, goalsB: 1, out: 1, endedAt: Date.now() });
+    Object.assign(m, { n: m.n + 1, onPitch: [0, 2], queue: [1], score: [0, 0], goals: [], clock: { running: false, startedAt: null, elapsedMs: 0, lengthMs: m.clock.lengthMs } });
+    db.data.at = Date.now();
+    db.rev++;
+    await wp.evaluate(() => window.dispatchEvent(new Event('online')));
+    const mo = wp.locator('.result-moment');
+    await mo.waitFor({ timeout: 3000 }).catch(() => errors.push('v46 watcher: no result card when a match ended on the running phone'));
+    if (await mo.count()) assert((await mo.locator('.result-score').innerText()) === '2:1' && /^נשאר(ים|ת) · נכנס(ים|ת): /.test(await mo.locator('.result-sub').innerText()), 'v46 watcher: the card');
+    await wc.close();
+  }
 }
 
 console.log(`split 22 players in ${dt}ms`);

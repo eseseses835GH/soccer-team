@@ -20,6 +20,7 @@ import { useRecordUse } from './InstallPrompt';
 import { Icon } from './icons';
 import { BallMark } from './art';
 import { MatchScreen } from './MatchScreen';
+import { ResultMomentHost } from './ResultMoment';
 import { MeButtonAvatar, MeScreen } from './MeScreen';
 import { PlayersScreen } from './PlayersScreen';
 import { ClaimView, PlayerHome } from './PlayerHome';
@@ -477,6 +478,7 @@ function Shell({ realPlayers, startDemo, endDemo }: { realPlayers: number; start
       {paste && !tour && <StartSheet onClose={() => setPaste(false)} />}
       {/* Players that waited for a login that reloaded the page (v39). */}
       <UpdateGate />
+      <ResultMomentHost />
       <Toast toast={toast} onAction={() => setToast(null)} />
       </CardViewer>
     </UiCtx.Provider>

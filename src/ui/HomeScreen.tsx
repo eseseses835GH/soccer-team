@@ -32,6 +32,8 @@ import { fewRatings, fewRatingsAsked, markFewRatingsAsked } from '../state/fewRa
 import { startRound, type Round } from '../state/quickRate';
 import { QuickRate } from './ImportSheet';
 import { REVIEW_WINDOW_MS } from '../sync/reviews';
+import { inProgress } from '../state/leave';
+import { GameOnSheet } from './gameOn';
 
 export const SIZES = Array.from({ length: 7 - MIN_TEAM_SIZE + 1 }, (_, i) => i + MIN_TEAM_SIZE); // 3..7 on the main screen
 
@@ -67,6 +69,8 @@ export function HomeScreen() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('');
   const [confirmResplit, setConfirmResplit] = useState(false);
+  /** v46: a game is on: no re-split until it is ended (GameOnSheet). */
+  const [gameOn, setGameOn] = useState(false);
   const [arrived, setArrived] = useState<Player | null>(null);
   const [guest, setGuest] = useState(false);
   // Few of tonight's players rated (v44): asked once per session, then the quick rating for them.
@@ -318,7 +322,7 @@ export function HomeScreen() {
               חזרה למשחק · משחק {played + 1}
             </button>
             <div className="dock-links dock-secondary">
-              <button type="button" className="text-btn" disabled={!plan || busy} onClick={() => setConfirmResplit(true)}>
+              <button type="button" className="text-btn" disabled={!plan || busy} onClick={() => (inProgress(state.match) ? setGameOn(true) : setConfirmResplit(true))}>
                 {busy ? 'מערבבים…' : 'חלוקה מחדש'}
               </button>
               {cancelBtn}
@@ -364,6 +368,7 @@ export function HomeScreen() {
       {rateRound && <QuickRate round={rateRound} onRound={setRateRound} onClose={() => setRateRound(null)} />}
       {guest && <GuestSheet players={state.players} withLevel onAdd={addGuest} onClose={() => setGuest(false)} />}
       {arrived && <LateSheet arrived={arrived} onClose={() => setArrived(null)} />}
+      {gameOn && inProgress(state.match) && <GameOnSheet onClose={() => setGameOn(false)} />}
       {confirmResplit && (
         <Sheet title="לחלק מחדש?" onClose={() => setConfirmResplit(false)}>
           <p className="hint">

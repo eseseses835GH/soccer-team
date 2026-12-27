@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ATTR_KEYS, evaluate } from '../engine';
 import { ATTR_LABELS } from '../i18n';
-import { gkCount, keeperAt, kickOff, shiftOf } from '../match/match';
+import { gkCount, keeperAt, kickOff, shiftOf, startClock } from '../match/match';
+import { inProgress } from '../state/leave';
+import { GameOnSheet } from './gameOn';
 import { playWhistle } from './sounds';
 import { teamMembers } from '../state/history';
 import { engineOptions, noGKIds, teamLook, withNoGK, type AppState, type GameResult, type Player } from '../state/model';
@@ -70,6 +72,8 @@ export function TeamsScreen() {
   const [confirmResplit, setConfirmResplit] = useState(false);
   /** Re-rolling once matches were played reshuffles who is "קבוצה 1" in tonight's table: ask first. */
   const [confirmReroll, setConfirmReroll] = useState(false);
+  /** v46: a game is on (clock ran or a goal): no reshuffle until it is ended. */
+  const [gameOn, setGameOn] = useState(false);
   const r = state.result;
   /** "סדר שוערים" (rotating keepers): offered once per split in a note at the top; never opens by itself. */
   const [gkOpen, setGkOpen] = useGkOrderSheet(!!r && state.settings.gkMode === 'rotate', String(r?.createdAt ?? ''));
@@ -140,11 +144,17 @@ export function TeamsScreen() {
     notify(file ? (copied ? 'התמונה נשמרה והטקסט הועתק' : 'התמונה נשמרה') : copied ? 'הטקסט הועתק' : 'השיתוף לא זמין כאן');
   };
 
-  /** v46: "יאללה, למשחק" starts the first match's clock too (with the kick-off whistle, inside the tap). */
+  /**
+   * v46: "יאללה, למשחק" starts the match's clock too (with the kick-off whistle, inside the tap).
+   * v46: also when a session is already there but its match never started (the next match after one
+   * ended, a session made by a shuffle, a reset clock, taken over from another phone): only a match
+   * that is actually on (clock ran or a goal) gets "חזרה למשחק", which just goes back.
+   */
+  const live = inProgress(state.match);
   const startMatch = () => {
-    if (!state.match) {
+    if (!live) {
       const now = Date.now();
-      dispatch({ type: 'setMatch', match: kickOff(k, now), now });
+      dispatch({ type: 'setMatch', match: state.match ? startClock(state.match, now) : kickOff(k, now), now });
       playWhistle(state.settings.goalSound, 'start');
     }
     go('match');
@@ -161,7 +171,7 @@ export function TeamsScreen() {
       {stale && (
         <div className="notice">
           <span>הנוכחות או גודל הקבוצה השתנו מאז החלוקה.</span>
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => (state.match ? setConfirmResplit(true) : resplit())}>
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => (live ? setGameOn(true) : state.match ? setConfirmResplit(true) : resplit())}>
             חלוקה מחדש
           </button>
         </div>
@@ -200,13 +210,13 @@ export function TeamsScreen() {
 
       <div className="dock">
         <button type="button" className="btn btn-hero btn-block" onClick={startMatch}>
-          <Icon name="timer" /> {state.match ? 'חזרה למשחק' : 'יאללה, למשחק'}
+          <Icon name="timer" /> {live ? 'חזרה למשחק' : 'יאללה, למשחק'}
         </button>
         <div className="row-2">
           <button type="button" className="btn btn-quiet" onClick={share}>
             <Icon name="share" size={20} /> שיתוף
           </button>
-          <button type="button" className="btn btn-quiet" onClick={() => (eveningStarted ? setConfirmReroll(true) : reroll())} disabled={busy}>
+          <button type="button" className="btn btn-quiet" onClick={() => (live ? setGameOn(true) : eveningStarted ? setConfirmReroll(true) : reroll())} disabled={busy}>
             <Icon name="dice" size={20} /> הגרלה מחדש
           </button>
         </div>
@@ -307,6 +317,7 @@ export function TeamsScreen() {
           }}
         />
       )}
+      {gameOn && live && <GameOnSheet onClose={() => setGameOn(false)} />}
       {confirmReroll && (
         <Sheet title="להגריל מחדש?" onClose={() => setConfirmReroll(false)}>
           <p className="hint">הערב כבר התחיל. הגרלה מחדש תערבב את כל הקבוצות, והטבלה תמשיך לפי מספרי הקבוצות.</p>

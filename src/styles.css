@@ -1440,6 +1440,37 @@ thead th {
   }
 }
 
+/* ---------- a re-split while a game is on (v46) ---------- */
+.game-on {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-block: var(--space-2) var(--space-5);
+}
+.game-on-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--team) 12%, var(--surface));
+}
+.game-on-name {
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.game-on-name .dot {
+  background: var(--team);
+}
+.game-on-goals {
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
 /* ---------- goal celebration ---------- */
 .goal-burst {
   position: fixed;
